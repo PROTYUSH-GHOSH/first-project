@@ -10,7 +10,24 @@ import yaml
 from pydantic import BaseModel, Field
 
 # Root directory of the project
-CONFIG_FILE_PATH = Path(__file__).parent.parent.parent / "config.yaml"
+ROOT_DIR = Path(__file__).parent.parent.parent
+CONFIG_FILE_PATH = ROOT_DIR / "config.yaml"
+ENV_FILE_PATH = ROOT_DIR / ".env"
+
+# Auto-load .env file into os.environ if present
+if ENV_FILE_PATH.exists():
+    try:
+        with open(ENV_FILE_PATH, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    key, val = line.split("=", 1)
+                    key = key.strip()
+                    val = val.strip().strip('"').strip("'")
+                    if key and key not in os.environ:
+                        os.environ[key] = val
+    except Exception as e:
+        print(f"Warning: Could not read .env file ({e})")
 
 
 def load_raw_config() -> Dict[str, Any]:
@@ -58,6 +75,12 @@ ROUTE_MULTIPLIERS = PRIO_CONFIG.get("route_criticality_multipliers", {
     "residential": 0.90,
 })
 
-# Clustering Parameters
-MAX_CLUSTER_RADIUS_KM = float(WORK_ORDER_CONFIG.get("spatial_clustering", {}).get("max_cluster_radius_km", 1.2))
-MAX_CREW_HOURS_PER_ORDER = float(WORK_ORDER_CONFIG.get("spatial_clustering", {}).get("max_crew_hours_per_order", 8.0))
+# Roboflow settings
+ROBOFLOW_API_KEY = os.environ.get("ROBOFLOW_API_KEY", "")
+ROBOFLOW_WORKSPACE = os.environ.get("ROBOFLOW_WORKSPACE", "protyushs-workspace")
+ROBOFLOW_WORKFLOW_ID = os.environ.get("ROBOFLOW_WORKFLOW_ID", "general-segmentation-api")
+ROBOFLOW_CLASSES = os.environ.get("ROBOFLOW_CLASSES", "pothole, Alligator, Edge Cracking, Lateral-Crack, Longitudinal-Crack")
+ROBOFLOW_TREE_WORKFLOW_ID = os.environ.get("ROBOFLOW_TREE_WORKFLOW_ID", "general-segmentation-api-6")
+ROBOFLOW_TREE_CLASSES = os.environ.get("ROBOFLOW_TREE_CLASSES", "a, fallen_tree")
+ROBOFLOW_MODEL_ID = os.environ.get("ROBOFLOW_MODEL_ID", "pothole-vhmow/2")
+ROBOFLOW_EXCLUSIVE_MODE = os.environ.get("ROBOFLOW_EXCLUSIVE_MODE", "true").lower() in ["true", "1", "yes"]

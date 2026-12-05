@@ -1,0 +1,1408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <title>SadakSuraksha AI 🇮🇳 - Mobile IMU + GPS Capture Mode</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            indiaOrange: '#FF9933',
+            indiaWhite: '#FFFFFF',
+            indiaGreen: '#138808',
+            indiaBlue: '#000080'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #f8f9fa;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tricolor-strip {
+      height: 5px;
+      width: 100%;
+      background: linear-gradient(90deg, #FF9933 0%, #FF9933 33.33%, #FFFFFF 33.33%, #FFFFFF 66.66%, #138808 66.66%, #138808 100%);
+    }
+    .nhai-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 1rem;
+    }
+    .pulse-ring {
+      animation: pulseRing 1.6s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+      70% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+  </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col pb-12">
+
+  <!-- Indian Tricolour Top Bar -->
+  <div class="tricolor-strip"></div>
+
+  <!-- Sticky Mobile Header -->
+  <header class="py-3.5 px-4 bg-white border-b border-slate-200 sticky top-0 z-50 shadow-xs">
+    <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+      <a href="/" class="flex items-center gap-2.5 select-none">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0c3b75] to-[#04162e] border-2 border-amber-500/40 p-1.5 flex items-center justify-center shrink-0 shadow-sm">
+          <svg viewBox="0 0 36 36" fill="none" class="w-full h-full">
+            <path d="M4 32 C8 24, 12 14, 20 4 L26 4 C18 14, 15 24, 17 32 Z" fill="#FF9933" />
+            <path d="M19 32 C17 24, 19 14, 27 4 L32 4 C24 14, 21 24, 23 32 Z" fill="#138808" />
+            <circle cx="18" cy="18" r="4" fill="#0A3161" stroke="#ffffff" stroke-width="1.5" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-black text-base sm:text-lg leading-tight flex items-baseline gap-1 text-slate-900">
+            <span>SADAK-SURAKSHA</span><span class="text-[#FF9933]">AI</span>
+          </h1>
+          <p class="text-[11px] text-slate-600 font-bold">Mobile IMU + GPS Road Telemetry</p>
+        </div>
+      </a>
+
+      <div class="flex items-center gap-1.5">
+        <a href="/dashboard" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 shadow-xs">
+          <i data-lucide="map" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Dashboard</span>
+        </a>
+        <a href="/report" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-[11px] font-bold flex items-center gap-1">
+          <i data-lucide="camera" class="w-3.5 h-3.5 text-emerald-700"></i>
+          <span class="hidden sm:inline">Photo Report</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-2xl w-full mx-auto px-4 pt-4 space-y-4">
+
+    <!-- HTTPS / Sensor Availability Notice -->
+    <div id="secure-context-banner" class="hidden bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl p-3.5 text-xs flex items-start gap-2.5 shadow-xs">
+      <i data-lucide="shield-alert" class="w-5 h-5 text-amber-700 shrink-0 mt-0.5"></i>
+      <div>
+        <p class="font-black">HTTPS Required for Mobile IMU &amp; GPS</p>
+        <p class="text-[11px] text-amber-900 mt-0.5 leading-relaxed">
+          iOS Safari and Android Chrome block <code>DeviceMotionEvent</code> and GPS on insecure HTTP origins (except <code>localhost</code>). Open this page over HTTPS or use the bench pulse tester below.
+        </p>
+      </div>
+    </div>
+
+    <!-- Primary Ride Capture Card -->
+    <section class="nhai-card overflow-hidden shadow-sm">
+      <div class="tricolor-strip"></div>
+      <div class="p-4 sm:p-5 space-y-4">
+
+        <!-- Status Header -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span id="capture-status-dot" class="w-3 h-3 rounded-full bg-slate-400"></span>
+            <div>
+              <h2 id="capture-status-title" class="text-sm sm:text-base font-black text-slate-900">Standby — Ready to Arm Sensors</h2>
+              <p id="capture-status-sub" class="text-[11px] text-slate-600 font-medium">Orientation-agnostic 3-axis magnitude + EMA baseline + GPS speed gate (&gt; 5 km/h)</p>
+            </div>
+          </div>
+          <span id="sample-rate-badge" class="px-2.5 py-1 rounded-full text-[11px] font-mono font-bold bg-slate-100 border border-slate-300 text-slate-700">
+            0 Hz
+          </span>
+        </div>
+
+        <!-- Primary Action Buttons -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button id="btn-toggle-capture" type="button" class="w-full py-3.5 px-4 rounded-xl bg-[#138808] hover:bg-[#0f6b06] text-white font-black text-sm flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer">
+            <i data-lucide="play" class="w-4 h-4"></i>
+            <span id="btn-toggle-label">Start Live IMU + GPS Capture</span>
+          </button>
+
+          <button id="btn-manual-flag" type="button" disabled class="w-full py-3.5 px-4 rounded-xl bg-[#FF9933] hover:bg-[#f0871d] disabled:bg-slate-200 disabled:text-slate-400 text-black font-black text-sm flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer disabled:cursor-not-allowed">
+            <i data-lucide="flag" class="w-4 h-4"></i>
+            <span>Flag Hazard Now (2.5s Trace)</span>
+          </button>
+        </div>
+
+        <!-- Speed Gate & Cooldown Status Pills -->
+        <div class="grid grid-cols-2 gap-2 text-[11px] font-mono font-bold">
+          <div id="speed-gate-pill" class="p-2.5 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between">
+            <span class="text-slate-600">SPEED GATE (&gt;5 km/h)</span>
+            <span id="speed-gate-state" class="text-slate-700">IDLE</span>
+          </div>
+          <div id="cooldown-pill" class="p-2.5 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between">
+            <span class="text-slate-600">COOLDOWN</span>
+            <span id="cooldown-state" class="text-emerald-700">ARMED</span>
+          </div>
+        </div>
+
+        <!-- Live Telemetry HUD Grid -->
+        <div class="grid grid-cols-3 sm:grid-cols-6 gap-2 text-center font-mono">
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+            <p class="text-[10px] text-slate-500 font-sans font-bold uppercase">Speed</p>
+            <p id="hud-speed" class="text-base sm:text-lg font-black text-blue-700 mt-0.5">0.0</p>
+            <p class="text-[9px] text-slate-500">km/h</p>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+            <p class="text-[10px] text-slate-500 font-sans font-bold uppercase">|Accel|</p>
+            <p id="hud-mag" class="text-base sm:text-lg font-black text-slate-900 mt-0.5">1.00</p>
+            <p class="text-[9px] text-slate-500">g total</p>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+            <p class="text-[10px] text-slate-500 font-sans font-bold uppercase">Dyn Δg</p>
+            <p id="hud-dyn" class="text-base sm:text-lg font-black text-amber-700 mt-0.5">0.00</p>
+            <p class="text-[9px] text-slate-500">EMA-rem</p>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+            <p class="text-[10px] text-slate-500 font-sans font-bold uppercase">Jerk</p>
+            <p id="hud-jerk" class="text-base sm:text-lg font-black text-purple-800 mt-0.5">0.0</p>
+            <p class="text-[9px] text-slate-500">g/s</p>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+            <p class="text-[10px] text-slate-500 font-sans font-bold uppercase">Peak</p>
+            <p id="hud-peak" class="text-base sm:text-lg font-black text-rose-700 mt-0.5">0.00</p>
+            <p class="text-[9px] text-slate-500">max Δg</p>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+            <p class="text-[10px] text-slate-500 font-sans font-bold uppercase">IRI</p>
+            <p id="hud-iri" class="text-base sm:text-lg font-black text-emerald-700 mt-0.5">0.5</p>
+            <p class="text-[9px] text-slate-500">m/km</p>
+          </div>
+        </div>
+
+        <!-- Real-Time 2.5s Ring Buffer Waveform Oscilloscope -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-3 text-white shadow-inner">
+          <div class="flex items-center justify-between text-[10px] font-mono mb-2">
+            <span class="font-bold text-cyan-300 flex items-center gap-1.5">
+              <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+              2.5s RING BUFFER WAVEFORM (EMA-CENTERED g)
+            </span>
+            <span id="hud-baseline" class="text-slate-400">EMA: 1.000g • Buf: 0 pts</span>
+          </div>
+          <div class="relative w-full h-36 sm:h-44">
+            <canvas id="imu-waveform-canvas" class="w-full h-full block"></canvas>
+          </div>
+        </div>
+
+        <!-- GPS & Location Strip -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="min-w-0">
+            <p class="text-[10px] font-bold uppercase text-slate-500 flex items-center gap-1">
+              <i data-lucide="navigation" class="w-3 h-3 text-orange-600"></i>
+              <span>Live GPS Telemetry</span>
+            </p>
+            <p id="gps-location-text" class="font-bold text-slate-900 truncate mt-0.5">Waiting for GPS fix...</p>
+            <p id="gps-coords-text" class="text-[11px] font-mono text-slate-600 mt-0.5">--.-----° N, --.-----° E • ±--m</p>
+          </div>
+          <div class="text-right font-mono shrink-0">
+            <p class="text-[10px] text-slate-500 font-sans font-bold uppercase">Ride Distance</p>
+            <p id="hud-distance" class="text-sm font-black text-slate-900">0.00 km</p>
+            <p id="hud-duration" class="text-[10px] text-slate-500">00:00</p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Calibration, Thresholds & Corridor Settings -->
+    <section class="nhai-card p-4 sm:p-5 space-y-3.5 shadow-xs">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h3 class="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+          <i data-lucide="sliders" class="w-4 h-4 text-orange-600"></i> Detection &amp; Corridor Config
+        </h3>
+        <span id="permission-badge" class="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">
+          Permissions: Pending
+        </span>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 mb-1">Vehicle / Shock Sensitivity</label>
+          <select id="select-sensitivity" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-orange-500">
+            <option value="two_wheeler">Two-Wheeler / Sensitive (Δg ≥ 0.35g, Jerk ≥ 6 g/s)</option>
+            <option value="car" selected>Car / Standard (Δg ≥ 0.45g, Jerk ≥ 8 g/s)</option>
+            <option value="suv">SUV / Heavy Suspension (Δg ≥ 0.65g, Jerk ≥ 12 g/s)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 mb-1">Cooldown Debounce</label>
+          <select id="select-cooldown" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-orange-500">
+            <option value="3000">3.0 seconds</option>
+            <option value="4000" selected>4.0 seconds (Recommended)</option>
+            <option value="6000">6.0 seconds</option>
+            <option value="8000">8.0 seconds</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 mb-1">Road Classification</label>
+          <select id="select-road-class" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-orange-500">
+            <option value="auto" selected>Auto-Classify from Location (GPS)</option>
+            <option value="arterial">Major Arterial / Ring Road</option>
+            <option value="hospital_corridor">Hospital Emergency Corridor</option>
+            <option value="interstate">National Highway / Expressway</option>
+            <option value="school_zone">School Zone</option>
+            <option value="collector">Collector Street</option>
+            <option value="residential">Residential Colony Road</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 mb-1">Corridor / Road Name (Auto or Custom)</label>
+          <input id="input-road-name" type="text" placeholder="Auto-filled from GPS or enter road..." class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 font-semibold text-slate-900 focus:outline-none focus:border-orange-500" />
+        </div>
+      </div>
+
+      <!-- Bench / Stationary Test Mode + Desktop Pulse Simulator -->
+      <div class="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer select-none">
+          <input id="toggle-bypass-speed-gate" type="checkbox" class="w-4 h-4 accent-orange-600 rounded" />
+          <span>Bench / Stationary Test Mode (Bypass &gt; 5 km/h speed gate)</span>
+        </label>
+
+        <button id="btn-sim-pulse" type="button" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[11px] font-bold text-slate-800 flex items-center justify-center gap-1.5 cursor-pointer shrink-0">
+          <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-600"></i>
+          <span>Simulate Pothole Pulse (Desktop QA)</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Ride Counters & Local JSON / CSV Export -->
+    <section class="nhai-card p-4 sm:p-5 space-y-3 shadow-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+            <i data-lucide="hard-drive-download" class="w-4 h-4 text-emerald-700"></i> Local Ride Recording &amp; Export
+          </h3>
+          <p id="ride-meta-line" class="text-[11px] text-slate-600 font-mono mt-0.5">
+            Samples: 0 • Persisted Hazards: 0 • Gated (&le;5 km/h): 0
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-sync-outbox" type="button" class="hidden px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span id="sync-outbox-label">Sync 0 Queued</span>
+          </button>
+          <button id="btn-download-json" type="button" disabled class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed shadow-xs">
+            <i data-lucide="file-json" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <span>Ride JSON</span>
+          </button>
+          <button id="btn-download-csv" type="button" disabled class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:cursor-not-allowed shadow-xs">
+            <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+            <span>Ride CSV</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Captured Hazard Events Feed -->
+    <section class="nhai-card p-4 sm:p-5 space-y-3 shadow-xs">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+        <h3 class="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+          <i data-lucide="radio" class="w-4 h-4 text-rose-600"></i> Detected &amp; Synced Road Hazards
+        </h3>
+        <a href="/dashboard" class="text-[11px] font-bold text-blue-700 hover:text-blue-900 underline underline-offset-2">
+          View on /dashboard ↗
+        </a>
+      </div>
+
+      <div id="events-feed" class="space-y-2 max-h-80 overflow-y-auto pr-1">
+        <div class="text-xs text-slate-500 text-center py-6 bg-slate-50 rounded-xl border border-slate-200 font-medium">
+          Start capture and drive over a road defect (or run Bench Test / Simulate Pulse) to stream real 2.5s IMU + GPS traces to SadakSuraksha AI.
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    lucide.createIcons();
+
+    const G_EARTH = 9.80665;
+    const RING_BUFFER_MS = 2500;
+    const POST_TRIGGER_MS = 450;
+    const EMA_TAU_SEC = 1.5;
+    const SPEED_GATE_KMH = 5.0;
+    const MAX_STORED_SAMPLES = 25000;
+
+    const SENSITIVITY_PROFILES = {
+      two_wheeler: { shockG: 0.35, jerkGS: 6.0, label: 'Two-Wheeler' },
+      car:         { shockG: 0.45, jerkGS: 8.0, label: 'Car / Sedan' },
+      suv:         { shockG: 0.65, jerkGS: 12.0, label: 'SUV / Heavy' }
+    };
+
+    const INDIAN_STATE_CENTROIDS = [
+      { state: "Karnataka", city: "Bengaluru", lat: 12.9716, lng: 77.5946, minLat: 11.5, maxLat: 18.5, minLng: 74.0, maxLng: 78.6 },
+      { state: "Maharashtra", city: "Mumbai", lat: 19.0760, lng: 72.8777, minLat: 15.6, maxLat: 22.0, minLng: 72.5, maxLng: 80.9 },
+      { state: "Delhi NCR", city: "New Delhi", lat: 28.6139, lng: 77.2090, minLat: 28.3, maxLat: 28.9, minLng: 76.8, maxLng: 77.4 },
+      { state: "Tamil Nadu", city: "Chennai", lat: 13.0827, lng: 80.2707, minLat: 8.0, maxLat: 13.6, minLng: 76.2, maxLng: 80.4 },
+      { state: "Telangana", city: "Hyderabad", lat: 17.3850, lng: 78.4867, minLat: 15.8, maxLat: 19.9, minLng: 77.2, maxLng: 81.8 },
+      { state: "Uttar Pradesh", city: "Lucknow", lat: 26.8467, lng: 80.9462, minLat: 23.8, maxLat: 30.4, minLng: 77.0, maxLng: 84.7 },
+      { state: "West Bengal", city: "Kolkata", lat: 22.5726, lng: 88.3639, minLat: 21.5, maxLat: 27.2, minLng: 85.8, maxLng: 89.9 },
+      { state: "Gujarat", city: "Ahmedabad", lat: 23.0225, lng: 72.5714, minLat: 20.1, maxLat: 24.7, minLng: 68.1, maxLng: 74.5 },
+      { state: "Rajasthan", city: "Jaipur", lat: 26.9124, lng: 75.7873, minLat: 23.3, maxLat: 30.2, minLng: 69.5, maxLng: 78.3 },
+      { state: "Kerala", city: "Kochi", lat: 9.9312, lng: 76.2673, minLat: 8.2, maxLat: 12.8, minLng: 74.8, maxLng: 77.4 },
+      { state: "Punjab & Haryana", city: "Chandigarh", lat: 30.7333, lng: 76.7794, minLat: 27.6, maxLat: 32.5, minLng: 73.8, maxLng: 77.6 },
+      { state: "Madhya Pradesh", city: "Indore", lat: 22.7196, lng: 75.8577, minLat: 21.1, maxLat: 26.9, minLng: 74.0, maxLng: 82.8 },
+      { state: "Odisha", city: "Bhubaneswar", lat: 20.2961, lng: 85.8245, minLat: 17.8, maxLat: 22.6, minLng: 81.4, maxLng: 87.5 },
+      { state: "Assam", city: "Guwahati", lat: 26.1445, lng: 91.7362, minLat: 24.1, maxLat: 28.0, minLng: 89.7, maxLng: 96.0 },
+      { state: "Jammu & Kashmir", city: "Srinagar", lat: 34.0837, lng: 74.7973, minLat: 32.2, maxLat: 37.1, minLng: 73.4, maxLng: 80.3 },
+      { state: "Andhra Pradesh", city: "Visakhapatnam", lat: 17.6868, lng: 83.2185, minLat: 12.6, maxLat: 19.1, minLng: 76.7, maxLng: 84.8 },
+      { state: "Goa", city: "Panaji", lat: 15.4909, lng: 73.8278, minLat: 14.9, maxLat: 15.8, minLng: 73.6, maxLng: 74.3 }
+    ];
+
+    function inferIndianStateAndCity(lat, lng) {
+      for (const item of INDIAN_STATE_CENTROIDS) {
+        if (lat >= item.minLat && lat <= item.maxLat && lng >= item.minLng && lng <= item.maxLng) {
+          return { state: item.state, city: item.city };
+        }
+      }
+      let nearest = INDIAN_STATE_CENTROIDS[0];
+      let minDist = Infinity;
+      for (const item of INDIAN_STATE_CENTROIDS) {
+        const d = Math.hypot(lat - item.lat, lng - item.lng);
+        if (d < minDist) {
+          minDist = d;
+          nearest = item;
+        }
+      }
+      return { state: nearest.state, city: nearest.city };
+    }
+
+    function haversineMeters(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // Runtime capture state
+    let isCapturing = false;
+    let watchId = null;
+    let wakeLockSentinel = null;
+    let rideStartedAtMs = null;
+    let rideEndedAtMs = null;
+    let rideId = null;
+    let durationTimer = null;
+    let rateTimer = null;
+    let animFrameId = null;
+
+    let emaBaselineG = null;
+    let prevPerfMs = null;
+    let sessionMaxDynG = 0;
+    let samplesInWindow = 0;
+    let currentHz = 0;
+
+    let ringBuffer = [];
+    let rideLogSamples = [];
+    let gpsTrack = [];
+    let detectedEvents = [];
+    let gatedEventsCount = 0;
+    let lastGateLogMs = 0;
+
+    let pendingImpact = null;
+    let pendingFlushTimer = null;
+    let cooldownUntilMs = 0;
+
+    let currentGps = {
+      hasFix: false,
+      latitude: 12.9716,
+      longitude: 77.5946,
+      accuracy: null,
+      speedKmh: 0.0,
+      state: 'Karnataka',
+      city: 'Bengaluru',
+      roadName: ''
+    };
+    let lastGpsFixForSpeed = null;
+    let totalDistanceKm = 0.0;
+    let lastGeocodeMs = 0;
+    let lastGeocodeCoords = null;
+
+    // DOM refs
+    const btnToggleCapture = document.getElementById('btn-toggle-capture');
+    const btnToggleLabel = document.getElementById('btn-toggle-label');
+    const btnManualFlag = document.getElementById('btn-manual-flag');
+    const btnSimPulse = document.getElementById('btn-sim-pulse');
+    const btnDownloadJson = document.getElementById('btn-download-json');
+    const btnDownloadCsv = document.getElementById('btn-download-csv');
+    const toggleBypassSpeed = document.getElementById('toggle-bypass-speed-gate');
+    const selectSensitivity = document.getElementById('select-sensitivity');
+    const selectCooldown = document.getElementById('select-cooldown');
+    const selectRoadClass = document.getElementById('select-road-class');
+    const inputRoadName = document.getElementById('input-road-name');
+
+    const statusDot = document.getElementById('capture-status-dot');
+    const statusTitle = document.getElementById('capture-status-title');
+    const statusSub = document.getElementById('capture-status-sub');
+    const permBadge = document.getElementById('permission-badge');
+    const rateBadge = document.getElementById('sample-rate-badge');
+
+    const speedGatePill = document.getElementById('speed-gate-pill');
+    const speedGateState = document.getElementById('speed-gate-state');
+    const cooldownPill = document.getElementById('cooldown-pill');
+    const cooldownState = document.getElementById('cooldown-state');
+
+    const hudSpeed = document.getElementById('hud-speed');
+    const hudMag = document.getElementById('hud-mag');
+    const hudDyn = document.getElementById('hud-dyn');
+    const hudJerk = document.getElementById('hud-jerk');
+    const hudPeak = document.getElementById('hud-peak');
+    const hudIri = document.getElementById('hud-iri');
+    const hudBaseline = document.getElementById('hud-baseline');
+    const hudDistance = document.getElementById('hud-distance');
+    const hudDuration = document.getElementById('hud-duration');
+    const gpsLocText = document.getElementById('gps-location-text');
+    const gpsCoordsText = document.getElementById('gps-coords-text');
+    const rideMetaLine = document.getElementById('ride-meta-line');
+    const eventsFeed = document.getElementById('events-feed');
+    const waveCanvas = document.getElementById('imu-waveform-canvas');
+
+    if (!window.isSecureContext && !['localhost', '127.0.0.1'].includes(window.location.hostname)) {
+      document.getElementById('secure-context-banner').classList.remove('hidden');
+    }
+
+    function getActiveProfile() {
+      return SENSITIVITY_PROFILES[selectSensitivity.value] || SENSITIVITY_PROFILES.car;
+    }
+
+    function getCooldownMs() {
+      return parseInt(selectCooldown.value, 10) || 4000;
+    }
+
+    function isSpeedGatePassing() {
+      if (toggleBypassSpeed.checked) return true;
+      return currentGps.hasFix && currentGps.speedKmh > SPEED_GATE_KMH;
+    }
+
+    function computeIriFromRing(buffer, speedKmh) {
+      if (!buffer || buffer.length === 0) return 0.5;
+      let sum = 0;
+      for (let i = 0; i < buffer.length; i++) sum += buffer[i].acc_z;
+      const mean = sum / buffer.length;
+      let sq = 0;
+      for (let i = 0; i < buffer.length; i++) {
+        const d = buffer[i].acc_z - mean;
+        sq += d * d;
+      }
+      const rms = Math.sqrt(sq / buffer.length);
+      const speedFactor = Math.max(1.0, (speedKmh || 0) / 50.0);
+      return Math.max(0.5, Math.min(16.0, (rms * 4.8) / speedFactor));
+    }
+
+    function updateGateAndCooldownUi() {
+      const nowEpoch = Date.now();
+      const bypass = toggleBypassSpeed.checked;
+      const speedOk = isSpeedGatePassing();
+
+      if (!isCapturing && !bypass) {
+        speedGatePill.className = 'p-2.5 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-between';
+        speedGateState.className = 'text-slate-700';
+        speedGateState.textContent = 'IDLE';
+      } else if (bypass) {
+        speedGatePill.className = 'p-2.5 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-between';
+        speedGateState.className = 'text-amber-800';
+        speedGateState.textContent = 'BENCH BYPASS';
+      } else if (speedOk) {
+        speedGatePill.className = 'p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 flex items-center justify-between';
+        speedGateState.className = 'text-emerald-800';
+        speedGateState.textContent = `ARMED (${currentGps.speedKmh.toFixed(1)} km/h)`;
+      } else {
+        speedGatePill.className = 'p-2.5 rounded-xl bg-rose-50 border border-rose-300 flex items-center justify-between';
+        speedGateState.className = 'text-rose-800';
+        speedGateState.textContent = currentGps.hasFix ? `BLOCKED (${currentGps.speedKmh.toFixed(1)} km/h)` : 'WAIT GPS';
+      }
+
+      if (pendingImpact) {
+        cooldownPill.className = 'p-2.5 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-between';
+        cooldownState.className = 'text-amber-800';
+        cooldownState.textContent = 'CAPTURING 2.5s...';
+      } else if (nowEpoch < cooldownUntilMs) {
+        const rem = ((cooldownUntilMs - nowEpoch) / 1000).toFixed(1);
+        cooldownPill.className = 'p-2.5 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-between';
+        cooldownState.className = 'text-blue-800';
+        cooldownState.textContent = `HOLD ${rem}s`;
+      } else {
+        cooldownPill.className = 'p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between';
+        cooldownState.className = 'text-emerald-700';
+        cooldownState.textContent = 'ARMED';
+      }
+    }
+
+    function updateRideMetaUi() {
+      const persistedCount = detectedEvents.filter(e => e.status !== 'gated_low_speed').length;
+      rideMetaLine.textContent = `Samples: ${rideLogSamples.length.toLocaleString()} • Persisted Hazards: ${persistedCount} • Gated (≤5 km/h): ${gatedEventsCount}`;
+      const hasData = rideLogSamples.length > 0 || gpsTrack.length > 0 || detectedEvents.length > 0;
+      btnDownloadJson.disabled = !hasData;
+      btnDownloadCsv.disabled = !hasData;
+    }
+
+    function downsampleTracePreservingPeak(samples, maxPoints = 120) {
+      if (samples.length <= maxPoints) {
+        const t0 = samples.length ? samples[0].epochMs : 0;
+        return samples.map(s => ({
+          time_sec: Number(((s.epochMs - t0) / 1000).toFixed(3)),
+          acc_x: Number(s.acc_x.toFixed(3)),
+          acc_y: Number(s.acc_y.toFixed(3)),
+          acc_z: Number(s.acc_z.toFixed(3)),
+          vertical_jerk: Number(s.vertical_jerk.toFixed(2)),
+          raw_mag_g: Number(s.raw_mag_g.toFixed(3)),
+          dyn_g: Number(s.dyn_g.toFixed(3))
+        }));
+      }
+      let peakIdx = 0;
+      let peakAbs = -1;
+      for (let i = 0; i < samples.length; i++) {
+        const dev = Math.abs(samples[i].acc_z - 1.0);
+        if (dev > peakAbs) {
+          peakAbs = dev;
+          peakIdx = i;
+        }
+      }
+      const chosen = new Set([0, peakIdx, samples.length - 1]);
+      const step = (samples.length - 1) / (maxPoints - 1);
+      for (let k = 0; k < maxPoints; k++) {
+        chosen.add(Math.round(k * step));
+      }
+      const sortedIndices = Array.from(chosen).sort((a, b) => a - b);
+      const t0 = samples[0].epochMs;
+      return sortedIndices.map(idx => {
+        const s = samples[idx];
+        return {
+          time_sec: Number(((s.epochMs - t0) / 1000).toFixed(3)),
+          acc_x: Number(s.acc_x.toFixed(3)),
+          acc_y: Number(s.acc_y.toFixed(3)),
+          acc_z: Number(s.acc_z.toFixed(3)),
+          vertical_jerk: Number(s.vertical_jerk.toFixed(2)),
+          raw_mag_g: Number(s.raw_mag_g.toFixed(3)),
+          dyn_g: Number(s.dyn_g.toFixed(3))
+        };
+      });
+    }
+
+    function appendEventCard(evt) {
+      if (detectedEvents.length === 1 && eventsFeed.firstElementChild && !eventsFeed.firstElementChild.dataset.eventCard) {
+        eventsFeed.innerHTML = '';
+      }
+
+      const card = document.createElement('div');
+      card.dataset.eventCard = '1';
+
+      if (evt.status === 'gated_low_speed') {
+        card.className = 'p-3 rounded-xl bg-slate-50 border border-slate-300 border-l-4 border-l-slate-400 text-xs flex items-center justify-between gap-2';
+        card.innerHTML = `
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 font-mono text-[10px] font-bold">GATED ≤ 5 km/h</span>
+              <span class="text-[10px] font-mono text-slate-500">${evt.timeLabel}</span>
+            </div>
+            <p class="font-bold text-slate-700 mt-1 truncate">Suppressed ${evt.peakDynG.toFixed(2)}g bump (${evt.speedKmh.toFixed(1)} km/h)</p>
+          </div>
+          <span class="text-[10px] font-mono font-bold text-slate-500 shrink-0">Local Log Only</span>
+        `;
+        eventsFeed.prepend(card);
+        return;
+      }
+
+      const sev = (evt.severity || 'medium').toLowerCase();
+      const sevBorder = sev === 'critical' ? 'border-l-rose-600 bg-rose-50/40' : (sev === 'high' ? 'border-l-amber-500 bg-amber-50/40' : 'border-l-blue-600 bg-blue-50/30');
+      const badgeClass = sev === 'critical' ? 'bg-rose-100 text-rose-900 border-rose-300' : (sev === 'high' ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-blue-100 text-blue-900 border-blue-300');
+
+      card.className = `p-3 rounded-xl border border-slate-200 border-l-4 ${sevBorder} text-xs space-y-1.5`;
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-1.5">
+            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-black uppercase border ${badgeClass}">${evt.severity || 'PENDING'}</span>
+            <span class="font-mono font-bold text-slate-900">${evt.hazard_id || 'SYNCING...'}</span>
+          </div>
+          <span class="text-[10px] font-mono text-slate-500">${evt.timeLabel} • ${evt.tracePoints} pts</span>
+        </div>
+        <p class="font-bold text-slate-900">${evt.city}, ${evt.state} • Peak ${evt.peakAccG.toFixed(2)}g • Jerk ${evt.peakJerk.toFixed(1)} g/s • IRI ${evt.iri.toFixed(1)}</p>
+        <div class="flex items-center justify-between text-[11px] font-mono text-slate-700 pt-1 border-t border-slate-200/70">
+          <span>Depth: <strong>${evt.depthCm !== null ? evt.depthCm + ' cm' : '--'}</strong> • Risk: <strong>${evt.riskScore !== null ? evt.riskScore + '/100' : '--'}</strong></span>
+          <span class="${evt.syncOk ? 'text-emerald-700' : 'text-rose-700'} font-bold">${evt.syncLabel}</span>
+        </div>
+      `;
+      eventsFeed.prepend(card);
+    }
+
+    async function flushImpactToBackend(impactMeta, snapshotBuffer) {
+      const trace = downsampleTracePreservingPeak(snapshotBuffer, 120);
+      const peakAccG = Number((1.0 + impactMeta.peakDynG).toFixed(3));
+      const iri = Number(computeIriFromRing(snapshotBuffer, currentGps.speedKmh).toFixed(2));
+      const nowIso = new Date().toISOString();
+      const detectedAtStr = nowIso.replace('T', ' ').substring(0, 19);
+
+      const roadNameVal = inputRoadName.value.trim() || currentGps.roadName || `Mobile IMU Capture (${currentGps.city})`;
+      const payload = {
+        latitude: Number(currentGps.latitude.toFixed(6)),
+        longitude: Number(currentGps.longitude.toFixed(6)),
+        state: currentGps.state,
+        city: currentGps.city,
+        road_name: roadNameVal,
+        road_class: selectRoadClass.value || 'auto',
+        speed_kmh: Number(currentGps.speedKmh.toFixed(1)),
+        gps_accuracy_m: currentGps.accuracy !== null ? Number(currentGps.accuracy.toFixed(1)) : null,
+        peak_acc_g: peakAccG,
+        peak_dyn_g: Number(impactMeta.peakDynG.toFixed(3)),
+        peak_jerk_g_s: Number(impactMeta.peakJerk.toFixed(2)),
+        ema_baseline_g: Number((emaBaselineG || 1.0).toFixed(3)),
+        iri_roughness_m_km: iri,
+        telemetry_trace: trace,
+        device_id: navigator.userAgent ? navigator.userAgent.slice(0, 32) : 'MOBILE-WEB',
+        ride_id: rideId || `RIDE-${Date.now()}`,
+        notes: impactMeta.manual ? 'Manual Rider Flag + 2.5s IMU Trace' : `Auto-captured shock (${getActiveProfile().label})`,
+        detected_at: detectedAtStr,
+        bypass_speed_gate: Boolean(toggleBypassSpeed.checked || impactMeta.manual)
+      };
+
+      const evtRecord = {
+        time_iso: nowIso,
+        timeLabel: new Date().toLocaleTimeString(),
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+        state: payload.state,
+        city: payload.city,
+        speedKmh: payload.speed_kmh,
+        peakAccG,
+        peakDynG: payload.peak_dyn_g,
+        peakJerk: payload.peak_jerk_g_s,
+        iri,
+        tracePoints: trace.length,
+        telemetry_trace: trace,
+        hazard_id: null,
+        severity: 'syncing',
+        depthCm: null,
+        riskScore: null,
+        syncOk: false,
+        syncLabel: 'Uploading...'
+      };
+
+      try {
+        const res = await fetch('/api/ingest/mobile-telemetry', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const errTxt = await res.text().catch(() => '');
+          throw new Error(`HTTP ${res.status}: ${errTxt}`);
+        }
+        const data = await res.json();
+        evtRecord.hazard_id = data.hazard_id;
+        evtRecord.severity = data.severity;
+        evtRecord.depthCm = data.physical_depth_cm;
+        evtRecord.riskScore = data.risk_score;
+        evtRecord.status = data.status;
+        evtRecord.syncOk = true;
+        evtRecord.syncLabel = data.status === 'merged_corroborated' ? 'Merged w/ Photo on /dashboard ✓' : 'Persisted to /dashboard ✓';
+
+        // Tag recent matching ride log sample with server hazard_id
+        for (let i = rideLogSamples.length - 1; i >= Math.max(0, rideLogSamples.length - 60); i--) {
+          if (Math.abs(rideLogSamples[i].epochMs - impactMeta.triggerEpochMs) < 600) {
+            rideLogSamples[i].event_flag = impactMeta.manual ? 'manual_flag' : 'auto_hazard';
+            rideLogSamples[i].hazard_id = data.hazard_id;
+            break;
+          }
+        }
+      } catch (err) {
+        console.error('Mobile telemetry upload failed:', err);
+        enqueueOfflinePayload(payload);
+        evtRecord.status = 'queued_offline';
+        evtRecord.severity = 'offline';
+        evtRecord.syncOk = false;
+        evtRecord.syncLabel = 'Queued offline (auto-syncs when online)';
+      }
+
+      detectedEvents.push(evtRecord);
+      appendEventCard(evtRecord);
+      updateRideMetaUi();
+    }
+
+    function flushPendingImpactIfReady(forceFlush = false) {
+      if (!pendingImpact) return;
+      const nowEpoch = Date.now();
+      if (!forceFlush && nowEpoch < pendingImpact.flushAtEpochMs) return;
+      if (pendingFlushTimer) {
+        clearTimeout(pendingFlushTimer);
+        pendingFlushTimer = null;
+      }
+      const snapshot = ringBuffer.slice();
+      const completedImpact = pendingImpact;
+      pendingImpact = null;
+      cooldownUntilMs = nowEpoch + getCooldownMs();
+      flushImpactToBackend(completedImpact, snapshot);
+      updateGateAndCooldownUi();
+    }
+
+    function processImuSample(axMps2, ayMps2, azMps2, customPerfMs = null, customEpochMs = null) {
+      if (!Number.isFinite(axMps2) || !Number.isFinite(ayMps2) || !Number.isFinite(azMps2)) return;
+
+      const nowPerf = customPerfMs !== null ? customPerfMs : performance.now();
+      const nowEpoch = customEpochMs !== null ? customEpochMs : Date.now();
+      const nowIso = new Date(nowEpoch).toISOString();
+
+      const axG = axMps2 / G_EARTH;
+      const ayG = ayMps2 / G_EARTH;
+      const azG = azMps2 / G_EARTH;
+
+      // Orientation-agnostic 3-axis g-magnitude
+      const magG = Math.hypot(axG, ayG, azG);
+      const dtSec = prevPerfMs !== null ? Math.max(0.012, Math.min(0.25, (nowPerf - prevPerfMs) / 1000)) : 0.02;
+      prevPerfMs = nowPerf;
+
+      // Rolling EMA baseline removal (tau = 1.5s)
+      const alpha = 1 - Math.exp(-dtSec / EMA_TAU_SEC);
+      if (emaBaselineG === null) {
+        emaBaselineG = magG;
+      } else {
+        emaBaselineG = emaBaselineG * (1 - alpha) + magG * alpha;
+      }
+
+      const dynG = magG - emaBaselineG;
+      const absDynG = Math.abs(dynG);
+      const normZg = 1.0 + dynG;
+
+      // Hardware-rate-invariant jerk over >= 25ms reference spacing
+      let jerkGS = 0.0;
+      if (ringBuffer.length > 0) {
+        let ref = ringBuffer[ringBuffer.length - 1];
+        for (let i = ringBuffer.length - 1; i >= 0; i--) {
+          if ((nowPerf - ringBuffer[i].perfMs) >= 25) {
+            ref = ringBuffer[i];
+            break;
+          }
+        }
+        const jerkDt = Math.max(0.015, Math.min(0.25, (nowPerf - ref.perfMs) / 1000));
+        jerkGS = (dynG - ref.dyn_g) / jerkDt;
+      }
+
+      const sample = {
+        timestamp_iso: nowIso,
+        elapsed_sec: rideStartedAtMs ? Number(((nowEpoch - rideStartedAtMs) / 1000).toFixed(3)) : 0,
+        epochMs: nowEpoch,
+        perfMs: nowPerf,
+        acc_x: axG,
+        acc_y: ayG,
+        acc_z: normZg,
+        raw_mag_g: magG,
+        ema_g: emaBaselineG,
+        dyn_g: dynG,
+        vertical_jerk: jerkGS,
+        latitude: currentGps.hasFix ? currentGps.latitude : null,
+        longitude: currentGps.hasFix ? currentGps.longitude : null,
+        speed_kmh: Number(currentGps.speedKmh.toFixed(2)),
+        gps_accuracy_m: currentGps.accuracy,
+        event_flag: '',
+        hazard_id: ''
+      };
+
+      // Maintain 2.5s rolling ring buffer
+      ringBuffer.push(sample);
+      const cutoff = nowEpoch - RING_BUFFER_MS;
+      while (ringBuffer.length > 0 && ringBuffer[0].epochMs < cutoff) {
+        ringBuffer.shift();
+      }
+
+      // Append to local Ride log (cap memory gracefully)
+      rideLogSamples.push(sample);
+      if (rideLogSamples.length > MAX_STORED_SAMPLES) {
+        rideLogSamples.shift();
+      }
+
+      samplesInWindow++;
+      if (absDynG > sessionMaxDynG) sessionMaxDynG = absDynG;
+
+      // Update live numeric HUD
+      const rollingIri = computeIriFromRing(ringBuffer, currentGps.speedKmh);
+      hudMag.textContent = magG.toFixed(2);
+      hudDyn.textContent = (dynG >= 0 ? '+' : '') + dynG.toFixed(2);
+      hudJerk.textContent = Math.abs(jerkGS).toFixed(1);
+      hudPeak.textContent = sessionMaxDynG.toFixed(2);
+      hudIri.textContent = rollingIri.toFixed(1);
+      hudBaseline.textContent = `EMA: ${emaBaselineG.toFixed(3)}g • Buf: ${ringBuffer.length} pts`;
+
+      // Pending post-trigger collection window (captures full impact peak + rebound in 2.5s buffer)
+      if (pendingImpact) {
+        if (absDynG > pendingImpact.peakDynG) {
+          pendingImpact.peakDynG = absDynG;
+        }
+        if (Math.abs(jerkGS) > pendingImpact.peakJerk) {
+          pendingImpact.peakJerk = Math.abs(jerkGS);
+        }
+        if (nowEpoch >= pendingImpact.flushAtEpochMs) {
+          flushPendingImpactIfReady(true);
+        }
+        updateGateAndCooldownUi();
+        return;
+      }
+
+      // Threshold + Speed Gating (> 5 km/h) + Cooldown Debounce check
+      const profile = getActiveProfile();
+      const thresholdHit = absDynG >= profile.shockG && (Math.abs(jerkGS) >= profile.jerkGS || absDynG >= profile.shockG * 1.35);
+
+      if (thresholdHit && nowEpoch >= cooldownUntilMs) {
+        if (!isSpeedGatePassing()) {
+          if (nowEpoch - lastGateLogMs >= 2000) {
+            lastGateLogMs = nowEpoch;
+            gatedEventsCount++;
+            sample.event_flag = 'gated_low_speed';
+            const gatedRecord = {
+              status: 'gated_low_speed',
+              time_iso: nowIso,
+              timeLabel: new Date().toLocaleTimeString(),
+              peakDynG: absDynG,
+              speedKmh: currentGps.speedKmh
+            };
+            detectedEvents.push(gatedRecord);
+            appendEventCard(gatedRecord);
+            updateRideMetaUi();
+          }
+        } else {
+          pendingImpact = {
+            triggerEpochMs: nowEpoch,
+            flushAtEpochMs: nowEpoch + POST_TRIGGER_MS,
+            peakDynG: absDynG,
+            peakJerk: Math.abs(jerkGS),
+            manual: false
+          };
+          if (pendingFlushTimer) clearTimeout(pendingFlushTimer);
+          pendingFlushTimer = setTimeout(() => flushPendingImpactIfReady(true), POST_TRIGGER_MS + 25);
+        }
+      }
+
+      updateGateAndCooldownUi();
+    }
+
+    function handleDeviceMotion(event) {
+      if (!isCapturing) return;
+      const aig = event.accelerationIncludingGravity;
+      if (aig && aig.x !== null && aig.y !== null && aig.z !== null) {
+        processImuSample(aig.x, aig.y, aig.z);
+        return;
+      }
+      const lin = event.acceleration;
+      if (lin && lin.x !== null && lin.y !== null && lin.z !== null) {
+        processImuSample(lin.x, lin.y, lin.z + G_EARTH);
+      }
+    }
+
+    function onGpsPosition(pos) {
+      const { latitude, longitude, accuracy, speed } = pos.coords;
+      const nowEpoch = Date.now();
+
+      // Convert W3C m/s -> km/h, or compute Haversine fallback when browser returns null speed
+      let speedKmh = (typeof speed === 'number' && !isNaN(speed) && speed >= 0) ? (speed * 3.6) : null;
+
+      if (lastGpsFixForSpeed) {
+        const distM = haversineMeters(lastGpsFixForSpeed.lat, lastGpsFixForSpeed.lng, latitude, longitude);
+        const dtSec = (nowEpoch - lastGpsFixForSpeed.ts) / 1000;
+        const accLimit = Math.max(8, (accuracy || 15) * 0.6);
+        if (dtSec >= 0.8 && distM >= accLimit && distM < 2500) {
+          const calcKmh = (distM / dtSec) * 3.6;
+          if (calcKmh <= 160) {
+            totalDistanceKm += distM / 1000;
+            if (speedKmh === null) {
+              speedKmh = calcKmh;
+            }
+          }
+        }
+      }
+      if (speedKmh === null) speedKmh = 0.0;
+      lastGpsFixForSpeed = { lat: latitude, lng: longitude, ts: nowEpoch };
+
+      const inferred = inferIndianStateAndCity(latitude, longitude);
+      currentGps.hasFix = true;
+      currentGps.latitude = latitude;
+      currentGps.longitude = longitude;
+      currentGps.accuracy = typeof accuracy === 'number' ? accuracy : null;
+      currentGps.speedKmh = speedKmh;
+      if (!currentGps.roadName) {
+        currentGps.state = inferred.state;
+        currentGps.city = inferred.city;
+      }
+
+      gpsTrack.push({
+        timestamp_iso: new Date(nowEpoch).toISOString(),
+        latitude: Number(latitude.toFixed(6)),
+        longitude: Number(longitude.toFixed(6)),
+        speed_kmh: Number(speedKmh.toFixed(2)),
+        accuracy_m: currentGps.accuracy !== null ? Number(currentGps.accuracy.toFixed(1)) : null
+      });
+
+      hudSpeed.textContent = speedKmh.toFixed(1);
+      hudDistance.textContent = `${totalDistanceKm.toFixed(2)} km`;
+      gpsLocText.textContent = `${currentGps.roadName ? currentGps.roadName + ' • ' : ''}${currentGps.city}, ${currentGps.state}`;
+      gpsCoordsText.textContent = `${latitude.toFixed(5)}° N, ${longitude.toFixed(5)}° E • ±${currentGps.accuracy ? currentGps.accuracy.toFixed(0) : '--'}m`;
+
+      updateGateAndCooldownUi();
+      updateRideMetaUi();
+
+      // Throttled reverse geocoding for road name & precise city
+      const movedFar = !lastGeocodeCoords || haversineMeters(lastGeocodeCoords.lat, lastGeocodeCoords.lng, latitude, longitude) > 300;
+      if ((nowEpoch - lastGeocodeMs > 30000) && movedFar) {
+        lastGeocodeMs = nowEpoch;
+        lastGeocodeCoords = { lat: latitude, lng: longitude };
+        fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=16`, {
+          headers: { 'Accept': 'application/json' }
+        })
+          .then(r => (r.ok ? r.json() : null))
+          .then(geo => {
+            if (!geo || !geo.address) return;
+            const addr = geo.address;
+            if (addr.road) currentGps.roadName = addr.road;
+            const cityCandidate = addr.city || addr.town || addr.suburb || addr.district;
+            if (cityCandidate) currentGps.city = cityCandidate;
+            gpsLocText.textContent = `${currentGps.roadName ? currentGps.roadName + ' • ' : ''}${currentGps.city}, ${currentGps.state}`;
+          })
+          .catch(() => {});
+      }
+    }
+
+    function onGpsError(err) {
+      console.warn('GPS watchPosition error:', err);
+      gpsLocText.textContent = `GPS Fallback (${currentGps.city}, ${currentGps.state})`;
+      gpsCoordsText.textContent = `Location unavailable (${err.message || 'denied'}) — Bench Test usable`;
+      updateGateAndCooldownUi();
+    }
+
+    function drawWaveform() {
+      const rect = waveCanvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      const width = Math.max(240, Math.floor(rect.width * dpr));
+      const height = Math.max(120, Math.floor(rect.height * dpr));
+      if (waveCanvas.width !== width || waveCanvas.height !== height) {
+        waveCanvas.width = width;
+        waveCanvas.height = height;
+      }
+
+      const ctx = waveCanvas.getContext('2d');
+      ctx.clearRect(0, 0, width, height);
+
+      // Y-axis range: 0.0g to 2.8g
+      const minG = 0.0;
+      const maxG = 2.8;
+      const toY = (g) => {
+        const norm = (g - minG) / (maxG - minG);
+        return height - Math.max(0, Math.min(1, norm)) * (height - 16 * dpr) - 8 * dpr;
+      };
+
+      // Grid & 1.0g baseline
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+      ctx.lineWidth = 1 * dpr;
+      ctx.setLineDash([4 * dpr, 4 * dpr]);
+      const baseLineY = toY(1.0);
+      ctx.beginPath();
+      ctx.moveTo(0, baseLineY);
+      ctx.lineTo(width, baseLineY);
+      ctx.stroke();
+
+      // Trigger threshold bands
+      const profile = getActiveProfile();
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.40)';
+      const upperY = toY(1.0 + profile.shockG);
+      const lowerY = toY(Math.max(0.05, 1.0 - profile.shockG));
+      ctx.beginPath();
+      ctx.moveTo(0, upperY);
+      ctx.lineTo(width, upperY);
+      ctx.moveTo(0, lowerY);
+      ctx.lineTo(width, lowerY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw 2.5s ring buffer waveform
+      if (ringBuffer.length >= 2) {
+        const nowEpoch = ringBuffer[ringBuffer.length - 1].epochMs;
+        const startEpoch = nowEpoch - RING_BUFFER_MS;
+        ctx.beginPath();
+        ctx.lineWidth = 2.2 * dpr;
+        ctx.strokeStyle = '#38bdf8';
+
+        for (let i = 0; i < ringBuffer.length; i++) {
+          const s = ringBuffer[i];
+          const x = ((s.epochMs - startEpoch) / RING_BUFFER_MS) * width;
+          const y = toY(s.acc_z);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Highlight peak spike points
+        ctx.fillStyle = '#fb7185';
+        for (let i = 0; i < ringBuffer.length; i++) {
+          const s = ringBuffer[i];
+          if (Math.abs(s.dyn_g) >= profile.shockG) {
+            const x = ((s.epochMs - startEpoch) / RING_BUFFER_MS) * width;
+            const y = toY(s.acc_z);
+            ctx.beginPath();
+            ctx.arc(x, y, 3 * dpr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      if (isCapturing || ringBuffer.length > 0) {
+        animFrameId = requestAnimationFrame(drawWaveform);
+      }
+    }
+
+    async function startCapture() {
+      // iOS 13+ Safari requires DeviceMotionEvent.requestPermission() directly inside user gesture
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        try {
+          const motionStatus = await DeviceMotionEvent.requestPermission();
+          if (motionStatus !== 'granted') {
+            permBadge.textContent = 'Permissions: Motion Denied';
+            permBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300';
+            alert('Motion sensor permission was denied. Please enable Motion & Orientation Access in Safari settings.');
+            return;
+          }
+        } catch (err) {
+          permBadge.textContent = 'Permissions: Motion Error';
+          alert(`Unable to request iOS motion permission: ${err.message || err}`);
+          return;
+        }
+      }
+
+      isCapturing = true;
+      rideId = `RIDE-${new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 14)}`;
+      rideStartedAtMs = Date.now();
+      rideEndedAtMs = null;
+      emaBaselineG = null;
+      prevPerfMs = null;
+      sessionMaxDynG = 0;
+      samplesInWindow = 0;
+      ringBuffer = [];
+      pendingImpact = null;
+      if (pendingFlushTimer) {
+        clearTimeout(pendingFlushTimer);
+        pendingFlushTimer = null;
+      }
+      cooldownUntilMs = 0;
+
+      window.addEventListener('devicemotion', handleDeviceMotion);
+
+      if (navigator.geolocation) {
+        watchId = navigator.geolocation.watchPosition(onGpsPosition, onGpsError, {
+          enableHighAccuracy: true,
+          maximumAge: 1000,
+          timeout: 10000
+        });
+      }
+
+      if ('wakeLock' in navigator) {
+        navigator.wakeLock.request('screen').then(s => { wakeLockSentinel = s; }).catch(() => {});
+      }
+
+      permBadge.textContent = 'Permissions: IMU + GPS Active ✓';
+      permBadge.className = 'text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300';
+
+      statusDot.className = 'w-3 h-3 rounded-full bg-emerald-500 pulse-ring';
+      statusTitle.textContent = 'Capturing Real-Time Road Telemetry';
+      statusSub.textContent = `Ride ID: ${rideId} • Streaming 2.5s ring buffer on road shock`;
+
+      btnToggleCapture.className = 'w-full py-3.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-sm flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer';
+      btnToggleLabel.textContent = 'Stop Ride Capture';
+      btnManualFlag.disabled = false;
+
+      durationTimer = setInterval(() => {
+        if (!rideStartedAtMs) return;
+        const elapsedSec = Math.floor((Date.now() - rideStartedAtMs) / 1000);
+        const mins = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+        const secs = String(elapsedSec % 60).padStart(2, '0');
+        hudDuration.textContent = `${mins}:${secs}`;
+        updateGateAndCooldownUi();
+      }, 500);
+
+      rateTimer = setInterval(() => {
+        currentHz = samplesInWindow;
+        samplesInWindow = 0;
+        rateBadge.textContent = `${currentHz} Hz`;
+      }, 1000);
+
+      drawWaveform();
+      updateGateAndCooldownUi();
+      updateRideMetaUi();
+    }
+
+    function stopCapture() {
+      flushPendingImpactIfReady(true);
+      isCapturing = false;
+      rideEndedAtMs = Date.now();
+      window.removeEventListener('devicemotion', handleDeviceMotion);
+
+      if (watchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      if (wakeLockSentinel) {
+        wakeLockSentinel.release().catch(() => {});
+        wakeLockSentinel = null;
+      }
+      clearInterval(durationTimer);
+      clearInterval(rateTimer);
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+
+      statusDot.className = 'w-3 h-3 rounded-full bg-amber-500';
+      statusTitle.textContent = 'Ride Paused — Ready to Download or Resume';
+      statusSub.textContent = `Captured ${rideLogSamples.length.toLocaleString()} IMU samples`;
+
+      btnToggleCapture.className = 'w-full py-3.5 px-4 rounded-xl bg-[#138808] hover:bg-[#0f6b06] text-white font-black text-sm flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer';
+      btnToggleLabel.textContent = 'Start New Live Capture';
+      btnManualFlag.disabled = ringBuffer.length === 0;
+      rateBadge.textContent = '0 Hz';
+      updateGateAndCooldownUi();
+      updateRideMetaUi();
+    }
+
+    btnToggleCapture.addEventListener('click', () => {
+      if (isCapturing) stopCapture();
+      else startCapture();
+    });
+
+    btnManualFlag.addEventListener('click', () => {
+      if (ringBuffer.length === 0) {
+        const basePerf = performance.now();
+        const baseEpoch = Date.now();
+        for (let i = 0; i < 15; i++) {
+          const offset = (15 - i) * 20;
+          processImuSample(0.05, 0.04, G_EARTH, basePerf - offset, baseEpoch - offset);
+        }
+      }
+      const snapshot = ringBuffer.slice();
+      let maxDyn = 0.0;
+      let maxJerk = 0.0;
+      snapshot.forEach(s => {
+        if (Math.abs(s.dyn_g) > maxDyn) maxDyn = Math.abs(s.dyn_g);
+        if (Math.abs(s.vertical_jerk) > maxJerk) maxJerk = Math.abs(s.vertical_jerk);
+      });
+      flushImpactToBackend({
+        triggerEpochMs: Date.now(),
+        peakDynG: maxDyn,
+        peakJerk: maxJerk,
+        manual: true
+      }, snapshot);
+    });
+
+    // Bench / Desktop QA Pulse Simulator — feeds a realistic multi-axis bump through the REAL client DSP pipeline
+    btnSimPulse.addEventListener('click', () => {
+      if (!rideId) {
+        rideId = `RIDE-BENCH-${Date.now()}`;
+        rideStartedAtMs = Date.now();
+      }
+      if (!currentGps.hasFix) {
+        currentGps.hasFix = true;
+        currentGps.speedKmh = toggleBypassSpeed.checked ? 0.0 : 34.5;
+        currentGps.accuracy = 8.0;
+        hudSpeed.textContent = currentGps.speedKmh.toFixed(1);
+        gpsLocText.textContent = `${currentGps.city}, ${currentGps.state} (Simulated GPS)`;
+        gpsCoordsText.textContent = `${currentGps.latitude.toFixed(5)}° N, ${currentGps.longitude.toFixed(5)}° E • ±8m`;
+      }
+      // Inject 35 past baseline samples (-700ms .. -20ms) so timestamps remain strictly monotonic
+      const basePerf = performance.now();
+      const baseEpoch = Date.now();
+      for (let i = 0; i < 35; i++) {
+        const offset = (35 - i) * 20;
+        const noise = Math.sin(i * 0.7) * 0.2;
+        processImuSample(0.15, 0.2, G_EARTH + noise, basePerf - offset, baseEpoch - offset);
+      }
+      const bumpCurve = [-2.4, -4.1, +8.8, +14.6, +9.2, -3.2, +4.1, -1.8, +1.2, 0.2, 0.0, 0.0];
+      let idx = 0;
+      const timer = setInterval(() => {
+        if (idx >= bumpCurve.length) {
+          clearInterval(timer);
+          drawWaveform();
+          return;
+        }
+        const zDelta = bumpCurve[idx++];
+        processImuSample(zDelta * 0.18, zDelta * 0.12, G_EARTH + zDelta);
+        drawWaveform();
+      }, 25);
+    });
+
+    toggleBypassSpeed.addEventListener('change', updateGateAndCooldownUi);
+
+    function triggerDownload(filename, mimeType, content) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    btnDownloadJson.addEventListener('click', () => {
+      const payload = {
+        ride_id: rideId || `RIDE-${Date.now()}`,
+        started_at: rideStartedAtMs ? new Date(rideStartedAtMs).toISOString() : null,
+        ended_at: new Date(rideEndedAtMs || Date.now()).toISOString(),
+        vehicle_profile: selectSensitivity.value,
+        speed_gate_kmh: SPEED_GATE_KMH,
+        speed_gate_bypassed: toggleBypassSpeed.checked,
+        cooldown_ms: getCooldownMs(),
+        total_distance_km: Number(totalDistanceKm.toFixed(3)),
+        sample_count: rideLogSamples.length,
+        detected_events_count: detectedEvents.filter(e => e.status !== 'gated_low_speed').length,
+        gated_low_speed_count: gatedEventsCount,
+        detected_events: detectedEvents,
+        gps_track: gpsTrack,
+        imu_samples: rideLogSamples.map(s => ({
+          timestamp_iso: s.timestamp_iso,
+          elapsed_sec: s.elapsed_sec,
+          latitude: s.latitude,
+          longitude: s.longitude,
+          speed_kmh: s.speed_kmh,
+          acc_x_g: Number(s.acc_x.toFixed(4)),
+          acc_y_g: Number(s.acc_y.toFixed(4)),
+          acc_z_g: Number(s.acc_z.toFixed(4)),
+          raw_mag_g: Number(s.raw_mag_g.toFixed(4)),
+          ema_baseline_g: Number(s.ema_g.toFixed(4)),
+          dyn_g: Number(s.dyn_g.toFixed(4)),
+          jerk_g_s: Number(s.vertical_jerk.toFixed(2)),
+          event_flag: s.event_flag,
+          hazard_id: s.hazard_id
+        }))
+      };
+      const fname = `sadaksuraksha-${(rideId || 'ride').toLowerCase()}.json`;
+      triggerDownload(fname, 'application/json;charset=utf-8', JSON.stringify(payload, null, 2));
+    });
+
+    btnDownloadCsv.addEventListener('click', () => {
+      const headers = [
+        'timestamp_iso', 'elapsed_sec', 'latitude', 'longitude', 'speed_kmh', 'gps_accuracy_m',
+        'acc_x_g', 'acc_y_g', 'acc_z_g', 'raw_mag_g', 'ema_baseline_g', 'dyn_g', 'jerk_g_s',
+        'event_flag', 'hazard_id'
+      ];
+      const csvEscape = (v) => {
+        if (v === null || v === undefined) return '';
+        const str = String(v);
+        return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+      };
+      const rows = rideLogSamples.map(s => [
+        s.timestamp_iso,
+        s.elapsed_sec,
+        s.latitude ?? '',
+        s.longitude ?? '',
+        s.speed_kmh,
+        s.gps_accuracy_m ?? '',
+        s.acc_x.toFixed(4),
+        s.acc_y.toFixed(4),
+        s.acc_z.toFixed(4),
+        s.raw_mag_g.toFixed(4),
+        s.ema_g.toFixed(4),
+        s.dyn_g.toFixed(4),
+        s.vertical_jerk.toFixed(2),
+        s.event_flag,
+        s.hazard_id
+      ].map(csvEscape).join(','));
+
+      const csvBody = [headers.join(','), ...rows].join('\n');
+      const fname = `sadaksuraksha-${(rideId || 'ride').toLowerCase()}.csv`;
+      triggerDownload(fname, 'text/csv;charset=utf-8', csvBody);
+    });
+
+    // Offline outbox queue + Service Worker registration for always-available IMU capture
+    const IMU_OUTBOX_KEY = 'SADAKSURAKSHA_IMU_OUTBOX';
+    const btnSyncOutbox = document.getElementById('btn-sync-outbox');
+    const syncOutboxLabel = document.getElementById('sync-outbox-label');
+    let isSyncingOutbox = false;
+
+    function getOfflineOutbox() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(IMU_OUTBOX_KEY) || '[]');
+        return Array.isArray(raw) ? raw : [];
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function saveOfflineOutbox(items) {
+      try {
+        localStorage.setItem(IMU_OUTBOX_KEY, JSON.stringify(items.slice(-200)));
+      } catch (e) {
+        console.warn('Could not persist offline IMU queue:', e);
+      }
+      updateOutboxUi();
+    }
+
+    function enqueueOfflinePayload(payload) {
+      const q = getOfflineOutbox();
+      q.push(payload);
+      saveOfflineOutbox(q);
+    }
+
+    function updateOutboxUi() {
+      if (!btnSyncOutbox || !syncOutboxLabel) return;
+      const count = getOfflineOutbox().length;
+      if (count > 0) {
+        btnSyncOutbox.classList.remove('hidden');
+        syncOutboxLabel.textContent = isSyncingOutbox ? `Syncing (${count})...` : `Sync ${count} Queued`;
+      } else {
+        btnSyncOutbox.classList.add('hidden');
+      }
+    }
+
+    async function flushOfflineOutbox() {
+      if (isSyncingOutbox || !navigator.onLine) return;
+      const queue = getOfflineOutbox();
+      if (!queue.length) return;
+
+      isSyncingOutbox = true;
+      updateOutboxUi();
+      const remaining = [];
+      for (let i = 0; i < queue.length; i++) {
+        try {
+          const res = await fetch('/api/ingest/mobile-telemetry', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(queue[i])
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        } catch (_) {
+          remaining.push(...queue.slice(i));
+          break;
+        }
+      }
+      isSyncingOutbox = false;
+      saveOfflineOutbox(remaining);
+    }
+
+    if (btnSyncOutbox) {
+      btnSyncOutbox.addEventListener('click', flushOfflineOutbox);
+    }
+    window.addEventListener('online', flushOfflineOutbox);
+    setInterval(flushOfflineOutbox, 20000);
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw-capture.js').catch(() => {});
+    }
+
+    // Initial blank grid draw
+    drawWaveform();
+    updateGateAndCooldownUi();
+    updateRideMetaUi();
+    updateOutboxUi();
+    flushOfflineOutbox();
+  </script>
+</body>
+</html>

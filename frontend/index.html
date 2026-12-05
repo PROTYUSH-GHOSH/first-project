@@ -165,6 +165,11 @@
                 <span>Proceed to Citizen Reporting Portal</span>
                 <i data-lucide="arrow-right" class="w-4 h-4 ml-1 text-white"></i>
               </a>
+              <a href="/capture" onclick="if(window.location.protocol==='file:'){event.preventDefault();window.location.href='capture.html';}" class="mt-2.5 w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-colors">
+                <i data-lucide="activity" class="w-4 h-4 text-cyan-400"></i>
+                <span>Live Mobile IMU + GPS Capture Mode</span>
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-cyan-400"></i>
+              </a>
               <p class="text-[11px] text-center text-slate-500 font-semibold mt-2.5">Instant public submission • No password needed</p>
             </div>
           </div>
@@ -325,6 +330,11 @@
             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5 text-cyan-400"></i>
             <span class="hidden sm:inline">Reset DB</span>
           </button>
+
+          <a href="/capture" target="_blank" class="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-bold transition-all shadow-sm">
+            <i data-lucide="activity" class="w-4 h-4 text-cyan-400"></i>
+            <span>IMU Capture ↗</span>
+          </a>
 
           <a href="/report" target="_blank" class="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-bold transition-all shadow-sm">
             <i data-lucide="smartphone" class="w-4 h-4 text-amber-400"></i>
@@ -1011,6 +1021,16 @@
             <img id="studio-image-display" src="" alt="Road Inspection Frame" class="w-full h-full object-cover">
             <canvas id="studio-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
             
+            <!-- Toggle between Roboflow AI Segmentation Mask & Clean Original Photo -->
+            <div id="studio-mask-toggle-bar" class="hidden absolute top-3 right-3 flex items-center gap-1 bg-black/80 backdrop-blur-md p-1 rounded-xl border border-white/20 shadow-lg z-20">
+              <button id="btn-mask-roboflow" type="button" onclick="setStudioMaskMode(true)" class="px-2.5 py-1 rounded-lg text-[10px] font-black font-mono transition-all bg-emerald-500 text-black cursor-pointer shadow-xs">
+                ✨ Roboflow AI Mask
+              </button>
+              <button id="btn-mask-raw" type="button" onclick="setStudioMaskMode(false)" class="px-2.5 py-1 rounded-lg text-[10px] font-bold font-mono transition-all text-white hover:bg-white/20 cursor-pointer">
+                📷 Clean Photo
+              </button>
+            </div>
+            
             <div id="studio-overlay-badge" class="absolute bottom-3 left-3 bg-white/95 backdrop-blur-md border border-slate-200 px-3.5 py-1.5 rounded-xl text-xs font-mono text-black font-bold flex items-center gap-2 shadow-md">
               <i data-lucide="crosshair" class="w-3.5 h-3.5 text-black animate-spin"></i>
               <span id="studio-overlay-text">AI Surface Distress Detected</span>
@@ -1020,13 +1040,24 @@
           <!-- Preset Demo Feeds & Upload -->
           <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs text-slate-700 font-bold">Scenarios:</span>
-              <button onclick="loadStudioScenario('pothole')" class="px-3 py-1 rounded-lg bg-white hover:bg-slate-50 text-xs font-bold text-black border border-slate-300 shadow-xs cursor-pointer transition-colors">Crater Pothole</button>
-              <button onclick="loadStudioScenario('alligator')" class="px-3 py-1 rounded-lg bg-white hover:bg-slate-50 text-xs font-bold text-black border border-slate-300 shadow-xs cursor-pointer transition-colors">Alligator Cracks</button>
-              <button onclick="loadStudioScenario('shadow_fp')" class="px-3 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-xs font-bold text-emerald-950 border border-emerald-300 shadow-xs cursor-pointer transition-colors">Tree Shadow (FP)</button>
-              <button onclick="loadStudioScenario('submerged')" class="px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-xs font-bold text-blue-950 border border-blue-300 shadow-xs cursor-pointer transition-colors">Monsoon Submerged Hole</button>
+              <span class="text-xs text-slate-700 font-bold">Categories:</span>
+              <button onclick="loadStudioScenario('pothole')" class="px-3 py-1 rounded-lg bg-white hover:bg-slate-50 text-xs font-bold text-black border border-slate-300 shadow-xs cursor-pointer transition-colors">🕳️ Pothole</button>
+              <button onclick="loadStudioScenario('waterlogging')" class="px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-xs font-bold text-blue-950 border border-blue-300 shadow-xs cursor-pointer transition-colors">🌊 Waterlogging</button>
+              <button onclick="loadStudioScenario('guardrail')" class="px-3 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-xs font-bold text-amber-950 border border-amber-300 shadow-xs cursor-pointer transition-colors">🚧 Guardrail</button>
+              <button onclick="loadStudioScenario('debris')" class="px-3 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-xs font-bold text-orange-950 border border-orange-300 shadow-xs cursor-pointer transition-colors">🪨 Debris</button>
+              <button onclick="loadStudioScenario('signage')" class="px-3 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-xs font-bold text-red-950 border border-red-300 shadow-xs cursor-pointer transition-colors">🚦 Signage</button>
+              <button onclick="loadStudioScenario('crack')" class="px-3 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-xs font-bold text-purple-950 border border-purple-300 shadow-xs cursor-pointer transition-colors">⚡ Road Cracks</button>
             </div>
-            <div>
+            <div class="flex items-center gap-2">
+              <select id="studio-category-select" class="px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-bold text-black shadow-xs cursor-pointer" title="Select category or leave on Auto-Detect">
+                <option value="auto">Auto-Detect Anomaly</option>
+                <option value="pothole">Pothole</option>
+                <option value="waterlogging">Waterlogging</option>
+                <option value="guardrail">Guardrail Damage</option>
+                <option value="debris">🌲 Fallen Tree / Road Debris</option>
+                <option value="signage">Broken Signage</option>
+                <option value="crack">Road Cracks</option>
+              </select>
               <label class="cursor-pointer px-3.5 py-1.5 rounded-xl bg-[#FF9933] hover:bg-[#F28500] text-black text-xs font-black flex items-center gap-1.5 border border-amber-600 shadow-xs transition-colors">
                 <i data-lucide="upload" class="w-3.5 h-3.5"></i> Custom Image
                 <input type="file" id="studio-file-input" accept="image/*" class="hidden" onchange="handleStudioFileUpload(event)">
@@ -2564,6 +2595,21 @@
           <p id="modal-repair-hours" class="text-slate-700 mt-1 font-mono font-bold">Estimated Crew Hours: 3.2 hrs</p>
         </div>
 
+        <div class="grid grid-cols-3 gap-2.5 text-[11px] font-mono font-bold">
+          <div class="bg-indigo-50/70 p-2.5 rounded-xl border border-indigo-200 shadow-xs">
+            <p class="text-slate-600 text-[9px] uppercase font-bold">Corridor Class</p>
+            <p id="modal-road-class" class="text-xs font-black text-indigo-900 mt-0.5 truncate">Arterial</p>
+          </div>
+          <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200 shadow-xs">
+            <p class="text-slate-600 text-[9px] uppercase font-bold">Traffic (AADT)</p>
+            <p id="modal-aadt" class="text-xs font-black text-slate-900 mt-0.5">55,000/day</p>
+          </div>
+          <div class="bg-sky-50/70 p-2.5 rounded-xl border border-sky-200 shadow-xs">
+            <p class="text-slate-600 text-[9px] uppercase font-bold">Live Weather / Env</p>
+            <p id="modal-weather-env" class="text-xs font-black text-sky-900 mt-0.5 truncate">28.0°C • 8mm • 1.0x</p>
+          </div>
+        </div>
+
       </div>
 
     </div>
@@ -2714,6 +2760,7 @@
           <div>
             <label class="text-black font-black block mb-1">Road Classification</label>
             <select id="ingest-road-class" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-black font-bold focus:outline-none focus:border-orange-500">
+              <option value="auto" selected>Auto-Classify from Location (GPS)</option>
               <option value="hospital_corridor">Hospital Emergency Corridor</option>
               <option value="interstate">National Highway / Expressway</option>
               <option value="school_zone">School Zone Parkway</option>

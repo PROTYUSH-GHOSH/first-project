@@ -120,3 +120,44 @@ def test_submerged_pothole_elevation(fusion_engine):
     assert not result.is_false_positive
     assert result.fused_confidence >= 0.70
     assert result.physical_depth_cm >= 6.0
+
+
+def test_imu_only_mobile_telemetry_high_shock_verified(fusion_engine):
+    """Test that real smartphone IMU + GPS shock without visual input produces verified hazard metrics."""
+    telemetry = TelemetrySample(
+        timestamp="2026-12-02 22:00:00",
+        latitude=12.9340,
+        longitude=77.6080,
+        speed_kmh=36.0,
+        acc_x_g=0.14,
+        acc_y_g=0.11,
+        acc_z_g=2.55,
+        vertical_jerk_g_s=14.5,
+        iri_roughness_m_km=6.2,
+    )
+
+    result = fusion_engine.fuse(visual=None, telemetry=telemetry, imu_only_mode=True)
+    assert not result.is_false_positive
+    assert result.visual_score == 0.0
+    assert result.inertial_score >= 0.80
+    assert result.fused_confidence >= 0.80
+    assert result.physical_depth_cm >= 8.0
+
+
+def test_imu_only_mobile_telemetry_noise_rejected(fusion_engine):
+    """Test that sub-threshold IMU micro-vibrations without citizen flag are marked as noise."""
+    telemetry = TelemetrySample(
+        timestamp="2026-12-02 22:00:00",
+        latitude=12.9340,
+        longitude=77.6080,
+        speed_kmh=25.0,
+        acc_x_g=0.02,
+        acc_y_g=0.01,
+        acc_z_g=1.05,
+        vertical_jerk_g_s=0.8,
+        iri_roughness_m_km=1.2,
+    )
+
+    result = fusion_engine.fuse(visual=None, telemetry=telemetry, imu_only_mode=True)
+    assert result.is_false_positive is True
+    assert result.fused_confidence < 0.30

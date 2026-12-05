@@ -188,11 +188,19 @@ let roadPciChart = null;
 const SCENARIO_IMAGES = {
   pothole: generateRoadImageSVG('pothole'),
   alligator: generateRoadImageSVG('alligator'),
+  alligator_crack: generateRoadImageSVG('alligator'),
+  longitudinal_crack: generateRoadImageSVG('alligator'),
   shadow_fp: generateRoadImageSVG('shadow_fp'),
   submerged: generateRoadImageSVG('submerged'),
+  standing_water: generateRoadImageSVG('submerged'),
+  waterlogging: generateRoadImageSVG('submerged'),
   guardrail: generateRoadImageSVG('guardrail'),
+  damaged_guardrail: generateRoadImageSVG('guardrail'),
   sign: generateRoadImageSVG('sign'),
-  debris: generateRoadImageSVG('debris')
+  obscured_sign: generateRoadImageSVG('sign'),
+  debris: generateRoadImageSVG('debris'),
+  rutting: generateRoadImageSVG('pothole'),
+  other: generateRoadImageSVG('pothole')
 };
 
 // Helper: Format Indian Rupees
@@ -1255,16 +1263,118 @@ function renderIncidentFeed(hazards) {
 // ==========================================
 // LIVE MULTIMODAL INSPECTION STUDIO
 // ==========================================
+function getHazardDisplayName(type) {
+  const map = {
+    pothole: "Pothole",
+    standing_water: "Waterlogging",
+    waterlogging: "Waterlogging",
+    damaged_guardrail: "Guardrail Damage",
+    guardrail: "Guardrail Damage",
+    debris: "Fallen Tree / Debris",
+    fallen_tree: "Fallen Tree",
+    obscured_sign: "Broken Signage",
+    signage: "Broken Signage",
+    sign: "Broken Signage",
+    alligator_crack: "Alligator Cracking",
+    longitudinal_crack: "Road Cracking",
+    crack: "Road Cracks",
+    rutting: "Road Rutting",
+    other: "Road Distress"
+  };
+  return map[type] || (type ? type.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : "Road Hazard");
+}
+
 function loadStudioScenario(type) {
   let hazardData = allHazards.find(h => {
-    if (type === 'shadow_fp') return h.fusion.is_false_positive;
-    if (type === 'submerged') return h.title.includes('Submerged');
-    if (type === 'alligator') return h.hazard_type === 'alligator_crack';
-    return h.hazard_type === 'pothole' && !h.fusion.is_false_positive;
-  }) || allHazards[0];
+    if (type === 'waterlogging' || type === 'standing_water' || type === 'submerged') {
+      return h.hazard_type === 'standing_water' || h.title.toLowerCase().includes('water');
+    }
+    if (type === 'guardrail' || type === 'damaged_guardrail') {
+      return h.hazard_type === 'damaged_guardrail' || h.title.toLowerCase().includes('guardrail');
+    }
+    if (type === 'debris' || type === 'fallen_tree') {
+      return h.hazard_type === 'debris' || h.title.toLowerCase().includes('debris');
+    }
+    if (type === 'signage' || type === 'obscured_sign') {
+      return h.hazard_type === 'obscured_sign' || h.title.toLowerCase().includes('sign');
+    }
+    if (type === 'crack' || type === 'alligator' || type === 'alligator_crack' || type === 'longitudinal_crack') {
+      return h.hazard_type === 'alligator_crack' || h.hazard_type === 'longitudinal_crack' || h.title.toLowerCase().includes('crack');
+    }
+    if (type === 'shadow_fp') {
+      return h.fusion?.is_false_positive;
+    }
+    return h.hazard_type === 'pothole' && !h.fusion?.is_false_positive;
+  });
+
+  if (!hazardData) {
+    const dispName = getHazardDisplayName(type);
+    const mappedType = (type === 'waterlogging' ? 'standing_water' : (type === 'guardrail' ? 'damaged_guardrail' : (type === 'signage' ? 'obscured_sign' : (type === 'crack' ? 'alligator_crack' : type))));
+    hazardData = {
+      id: `STUDIO-${type.toUpperCase()}`,
+      title: `${dispName} Inspection`,
+      hazard_type: mappedType,
+      severity: 'high',
+      visual_detections: [{
+        hazard_type: mappedType,
+        confidence: 0.88,
+        bbox: {
+          xmin: type === 'guardrail' ? 0.08 : (type === 'signage' ? 0.65 : 0.28),
+          ymin: type === 'signage' ? 0.18 : 0.45,
+          xmax: type === 'guardrail' ? 0.35 : (type === 'signage' ? 0.88 : 0.72),
+          ymax: type === 'signage' ? 0.58 : 0.78,
+          label: dispName,
+          confidence: 0.88
+        },
+        estimated_area_sqm: type === 'guardrail' ? 2.1 : (type === 'waterlogging' ? 1.5 : 0.6),
+        estimated_depth_cm: type === 'waterlogging' ? 4.5 : (type === 'pothole' ? 7.5 : 0.0)
+      }],
+      telemetry: {
+        timestamp: "2026-08-25 13:00:00",
+        latitude: 12.9340, longitude: 77.6080,
+        speed_kmh: 40.0, acc_x_g: 0.05, acc_y_g: 0.08,
+        acc_z_g: type === 'pothole' ? 2.4 : 1.2,
+        vertical_jerk_g_s: type === 'pothole' ? 9.5 : 1.2,
+        iri_roughness_m_km: 4.5
+      },
+      acoustic: {
+        timestamp: "2026-08-25 13:00:00",
+        dominant_freq_hz: 850.0,
+        impact_energy_db: type === 'pothole' ? 76.0 : 45.0,
+        acoustic_anomaly_score: type === 'pothole' ? 0.78 : 0.35
+      },
+      fusion: {
+        visual_score: 0.88,
+        inertial_score: type === 'pothole' ? 0.85 : 0.45,
+        acoustic_score: type === 'pothole' ? 0.76 : 0.40,
+        text_score: 0.80,
+        fused_confidence: 0.88,
+        is_false_positive: false,
+        physical_depth_cm: type === 'waterlogging' ? 4.5 : (type === 'pothole' ? 7.5 : 0.0),
+        physical_area_sqm: type === 'guardrail' ? 2.1 : (type === 'waterlogging' ? 1.5 : 0.6),
+        confidence_breakdown: {
+          visual_weight: 1.0,
+          visual_component: 0.88,
+          inertial_weight: 0.0,
+          inertial_component: type === 'pothole' ? 0.85 : 0.45,
+          acoustic_weight: 0.0,
+          acoustic_component: type === 'pothole' ? 0.76 : 0.40,
+          text_weight: 0.0,
+          text_component: 0.80
+        }
+      },
+      priority: {
+        raw_risk_score: 78.5,
+        pci_deduct_value: 35.0,
+        estimated_repair_cost_usd: 15000,
+        recommended_repair_technique: type === 'pothole' ? 'Bituminous Hot-Mix Patching' : (type === 'waterlogging' ? 'Stormwater Catchbasin Desilting' : 'Component Repair & Replacement'),
+        estimated_crew_hours: 3.5
+      }
+    };
+  }
 
   const imgElem = document.getElementById('studio-image-display');
-  imgElem.src = SCENARIO_IMAGES[type] || SCENARIO_IMAGES.pothole;
+  imgElem.src = SCENARIO_IMAGES[type] || SCENARIO_IMAGES[hazardData.hazard_type] || SCENARIO_IMAGES.pothole;
   imgElem.onload = () => {
     renderStudioCanvasOverlay(hazardData);
   };
@@ -1274,6 +1384,41 @@ function loadStudioScenario(type) {
 
 function renderStudioCanvasOverlay(rawHazard) {
   const hazard = normalizeHazard(rawHazard);
+  window._currentStudioHazard = hazard;
+  const imgElem = document.getElementById('studio-image-display');
+  const toggleBar = document.getElementById('studio-mask-toggle-bar');
+  const hasAnnotatedMask = Boolean(hazard.annotated_image_url);
+
+  if (toggleBar) {
+    if (hasAnnotatedMask) {
+      toggleBar.classList.remove('hidden');
+    } else {
+      toggleBar.classList.add('hidden');
+    }
+  }
+
+  if (hasAnnotatedMask && window._studioShowMask !== false) {
+    if (imgElem && hazard.annotated_image_url && imgElem.src !== hazard.annotated_image_url) {
+      imgElem.src = hazard.annotated_image_url;
+    }
+    const canvasEl = document.getElementById('studio-canvas');
+    if (canvasEl) {
+      const c = canvasEl.getContext('2d');
+      c.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    }
+    const det0 = (hazard.visual_detections && hazard.visual_detections.length > 0) ? hazard.visual_detections[0] : null;
+    const dispLabel0 = det0 ? getHazardDisplayName(det0.bbox?.label || hazard.hazard_type) : getHazardDisplayName(hazard.hazard_type);
+    const conf0 = det0 ? (det0.confidence * 100).toFixed(0) : '94';
+    const overlayText0 = document.getElementById('studio-overlay-text');
+    if (overlayText0) {
+      overlayText0.textContent = `✨ Roboflow AI Segmentation: ${dispLabel0} (${conf0}%)`;
+    }
+    return;
+  }
+
+  if (imgElem && hazard.image_url && imgElem.src !== hazard.image_url) {
+    imgElem.src = hazard.image_url;
+  }
   const canvas = document.getElementById('studio-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
@@ -1322,11 +1467,19 @@ function renderStudioCanvasOverlay(rawHazard) {
   ctx.beginPath(); ctx.moveTo(x, y + h - corner); ctx.lineTo(x, y + h); ctx.lineTo(x + corner, y + h); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(x + w - corner, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - corner); ctx.stroke();
 
+  const dispLabel = getHazardDisplayName(det.bbox?.label || hazard.hazard_type);
+  const overlayText = document.getElementById('studio-overlay-text');
+  if (overlayText) {
+    overlayText.textContent = `AI Detected: ${dispLabel} (${(det.confidence * 100).toFixed(0)}%)`;
+  }
+
   ctx.fillStyle = hazard.fusion?.is_false_positive ? 'rgba(51, 65, 85, 0.9)' : 'rgba(15, 23, 42, 0.9)';
-  ctx.fillRect(x, y - 24, 190, 22);
+  const labelStr = `${dispLabel} (${(det.confidence * 100).toFixed(0)}%)`;
   ctx.font = 'bold 11px JetBrains Mono, monospace';
+  const textWidth = ctx.measureText(labelStr).width;
+  ctx.fillRect(x, y - 24, textWidth + 16, 22);
   ctx.fillStyle = hazard.fusion?.is_false_positive ? '#cbd5e1' : '#00f0ff';
-  ctx.fillText(`${bbox.label} (${(det.confidence * 100).toFixed(0)}%)`, x + 6, y - 8);
+  ctx.fillText(labelStr, x + 8, y - 8);
 }
 
 function updateStudioTelemetry(rawHazard) {
@@ -1375,9 +1528,198 @@ function updateStudioTelemetry(rawHazard) {
     pill.textContent = 'VERIFIED STRUCTURAL HAZARD';
     reasonBox.textContent = `Cross-modal confirmation: Visual defect matches ${maxGz.toFixed(2)}g vertical transient. Safety ranking: High Priority.`;
   }
+  return;
 }
 
-function handleStudioFileUpload(event) {
+function _obsoleteStudioTelemetry(rawHazard) {
+  const hazard = normalizeHazard(rawHazard);
+  window._currentStudioHazard = hazard;
+  const imgElem = document.getElementById('studio-image-display');
+  const toggleBar = document.getElementById('studio-mask-toggle-bar');
+  const hasAnnotatedMask = Boolean(hazard.annotated_image_url);
+
+  if (toggleBar) {
+    if (hasAnnotatedMask) {
+      toggleBar.classList.remove('hidden');
+    } else {
+      toggleBar.classList.add('hidden');
+    }
+  }
+
+  if (hasAnnotatedMask && window._studioShowMask !== false) {
+    if (imgElem && hazard.annotated_image_url && imgElem.src !== hazard.annotated_image_url) {
+      imgElem.src = hazard.annotated_image_url;
+    }
+    const canvasEl = document.getElementById('studio-canvas');
+    if (canvasEl) {
+      const c = canvasEl.getContext('2d');
+      c.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    }
+    const det0 = (hazard.visual_detections && hazard.visual_detections.length > 0) ? hazard.visual_detections[0] : null;
+    const dispLabel0 = det0 ? getHazardDisplayName(det0.bbox?.label || hazard.hazard_type) : getHazardDisplayName(hazard.hazard_type);
+    const conf0 = det0 ? (det0.confidence * 100).toFixed(0) : '94';
+    const overlayText0 = document.getElementById('studio-overlay-text');
+    if (overlayText0) {
+      overlayText0.textContent = `✨ Roboflow AI Segmentation: ${dispLabel0} (${conf0}%)`;
+    }
+    return;
+  }
+
+  if (imgElem && hazard.image_url && imgElem.src !== hazard.image_url) {
+    imgElem.src = hazard.image_url;
+  }
+  const trace = hazard.telemetry_trace || generateSampleTelemetry(2.4);
+  const labels = trace.map(t => `${t.time_sec}s`);
+  const gzData = trace.map(t => t.acc_z);
+  const jerkData = trace.map(t => t.vertical_jerk);
+
+  if (studioImuChart) {
+    studioImuChart.data.labels = labels;
+    studioImuChart.data.datasets[0].data = gzData;
+    studioImuChart.data.datasets[1].data = jerkData;
+    studioImuChart.update();
+  }
+
+  const maxGz = Math.max(...gzData);
+  document.getElementById('imu-peak-badge').textContent = `Peak Shock: ${maxGz.toFixed(2)}g`;
+
+  const f = hazard.fusion;
+  document.getElementById('fuse-vis-score').textContent = `${((f?.visual_score || 0.85) * 100).toFixed(0)}%`;
+  document.getElementById('fuse-vis-bar').style.width = `${(f?.visual_score || 0.85) * 100}%`;
+
+  document.getElementById('fuse-imu-score').textContent = `${((f?.inertial_score || 0.88) * 100).toFixed(0)}%`;
+  document.getElementById('fuse-imu-bar').style.width = `${(f?.inertial_score || 0.88) * 100}%`;
+
+  document.getElementById('fuse-aud-score').textContent = `${((f?.acoustic_score || 0.75) * 100).toFixed(0)}%`;
+  document.getElementById('fuse-aud-bar').style.width = `${(f?.acoustic_score || 0.75) * 100}%`;
+
+  document.getElementById('fuse-txt-score').textContent = `${((f?.text_score || 0.80) * 100).toFixed(0)}%`;
+  document.getElementById('fuse-txt-bar').style.width = `${(f?.text_score || 0.80) * 100}%`;
+
+  document.getElementById('fuse-depth').textContent = `${f?.physical_depth_cm || 5.0} cm`;
+  document.getElementById('fuse-area').textContent = `${f?.physical_area_sqm || 0.8} m²`;
+  document.getElementById('fuse-risk').textContent = `${hazard.priority?.raw_risk_score || 75} / 100`;
+
+  const pill = document.getElementById('fusion-status-pill');
+  const reasonBox = document.getElementById('fuse-reason-box');
+
+  if (f?.is_false_positive) {
+    pill.className = 'text-xs font-bold px-2.5 py-0.5 rounded font-mono bg-emerald-950/80 text-emerald-300 border border-emerald-500/40';
+    pill.textContent = 'OPTICAL FALSE POSITIVE REJECTED';
+    reasonBox.textContent = f.false_positive_reason || 'Tree shadow & oil stain filtered: 0.01g vertical response confirms undamaged road surface.';
+  } else {
+    pill.className = 'text-xs font-bold px-2.5 py-0.5 rounded font-mono bg-cyan-950/80 text-cyan-300 border border-cyan-500/40';
+    pill.textContent = 'VERIFIED STRUCTURAL HAZARD';
+    reasonBox.textContent = `Cross-modal confirmation: Visual defect matches ${maxGz.toFixed(2)}g vertical transient. Safety ranking: High Priority.`;
+  }
+}
+
+function setStudioMaskMode(showMask) {
+  window._studioShowMask = showMask;
+  const btnMask = document.getElementById('btn-mask-roboflow');
+  const btnRaw = document.getElementById('btn-mask-raw');
+  if (btnMask && btnRaw) {
+    if (showMask) {
+      btnMask.className = 'px-2.5 py-1 rounded-lg text-[10px] font-black font-mono transition-all bg-emerald-500 text-black cursor-pointer shadow-xs';
+      btnRaw.className = 'px-2.5 py-1 rounded-lg text-[10px] font-bold font-mono transition-all text-white hover:bg-white/20 cursor-pointer';
+    } else {
+      btnMask.className = 'px-2.5 py-1 rounded-lg text-[10px] font-bold font-mono transition-all text-white hover:bg-white/20 cursor-pointer';
+      btnRaw.className = 'px-2.5 py-1 rounded-lg text-[10px] font-black font-mono transition-all bg-emerald-500 text-black cursor-pointer shadow-xs';
+    }
+  }
+  if (window._currentStudioHazard) {
+    renderStudioCanvasOverlay(window._currentStudioHazard);
+  }
+}
+window.setStudioMaskMode = setStudioMaskMode;
+
+function compressImageForFastInference(file, maxDimension = 1024, quality = 0.85) {
+  return new Promise((resolve) => {
+    if (!file) return resolve(null);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+        if (width > maxDimension || height > maxDimension) {
+          if (width > height) {
+            height = Math.round((height * maxDimension) / width);
+            width = maxDimension;
+          } else {
+            width = Math.round((width * maxDimension) / height);
+            height = maxDimension;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(e.target.result);
+      img.src = e.target.result;
+    };
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+window.compressImageForFastInference = compressImageForFastInference;
+
+async function handleStudioFileUpload(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  const overlayText = document.getElementById('studio-overlay-text');
+  if (overlayText) overlayText.textContent = "⚡ Compressing & routing to Roboflow AI Engine...";
+
+  const b64 = await compressImageForFastInference(file, 1024, 0.85);
+  if (!b64) return;
+
+  const imgElem = document.getElementById('studio-image-display');
+  if (imgElem) imgElem.src = b64;
+
+  try {
+    const stateToUse = currentStateFilter !== 'all' ? currentStateFilter : 'Karnataka';
+    const vp = STATE_VIEWPORTS[stateToUse] || STATE_VIEWPORTS.Karnataka;
+    const primaryCity = vp.primaryCity || CITY_OPTIONS_BY_STATE[stateToUse]?.[1] || "Bengaluru";
+
+    const catSelect = document.getElementById('studio-category-select');
+    const selectedCat = catSelect && catSelect.value !== 'auto' ? catSelect.value : undefined;
+
+    const res = await fetch('/api/hazards/inspect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image_base64: b64,
+        hazard_type: selectedCat,
+        latitude: vp.center[0],
+        longitude: vp.center[1],
+        state: stateToUse,
+        city: primaryCity,
+        acc_z_g: 2.3,
+        vertical_jerk: 10.5,
+        acoustic_db: 70.0,
+        road_class: 'arterial',
+        road_name: `${stateToUse} (${primaryCity}) Highway Corridor`
+      })
+    });
+
+    const newHazard = await res.json();
+    allHazards.unshift(newHazard);
+    window._studioShowMask = true;
+    renderStudioCanvasOverlay(newHazard);
+    updateStudioTelemetry(newHazard);
+    refreshAllData();
+  } catch (err) {
+    console.error('Inspection failed:', err);
+    if (overlayText) overlayText.textContent = "Inspection failed: " + err.message;
+  }
+  return;
+}
+
+function _obsoleteHandleStudioFileUpload(event) {
   const file = event.target.files[0];
   if (!file) return;
 
@@ -1392,11 +1734,15 @@ function handleStudioFileUpload(event) {
       const vp = STATE_VIEWPORTS[stateToUse] || STATE_VIEWPORTS.Karnataka;
       const primaryCity = vp.primaryCity || CITY_OPTIONS_BY_STATE[stateToUse]?.[1] || "Bengaluru";
 
+      const catSelect = document.getElementById('studio-category-select');
+      const selectedCat = catSelect && catSelect.value !== 'auto' ? catSelect.value : undefined;
+
       const res = await fetch('/api/hazards/inspect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           image_base64: b64,
+          hazard_type: selectedCat,
           latitude: vp.center[0],
           longitude: vp.center[1],
           state: stateToUse,
@@ -2426,6 +2772,25 @@ function openIncidentModal(hazardId) {
   document.getElementById('modal-repair-technique').textContent = h.priority?.recommended_repair_technique || 'Bituminous Hot-Mix Patching';
   document.getElementById('modal-repair-hours').textContent = `Estimated Crew Hours: ${h.priority?.estimated_crew_hours || 3.5} hrs`;
 
+  const roadClassEl = document.getElementById('modal-road-class');
+  if (roadClassEl) {
+    const rc = (h.road_class || 'arterial').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    roadClassEl.textContent = rc;
+  }
+  const aadtEl = document.getElementById('modal-aadt');
+  if (aadtEl) {
+    const aadtVal = h.env_context?.aadt_traffic_volume;
+    aadtEl.textContent = aadtVal ? `${Number(aadtVal).toLocaleString('en-IN')}/day` : 'Baseline';
+  }
+  const weatherEl = document.getElementById('modal-weather-env');
+  if (weatherEl) {
+    const temp = h.env_context?.temperature_c ?? 28.0;
+    const precip = h.env_context?.precipitation_mm ?? 0.0;
+    const envMult = h.priority?.environmental_acceleration_factor ?? 1.0;
+    const ft = h.env_context?.freeze_thaw_cycles_24h ? ' • Freeze-Thaw' : '';
+    weatherEl.textContent = `${Number(temp).toFixed(1)}°C • ${Number(precip).toFixed(1)}mm • ${Number(envMult).toFixed(2)}x${ft}`;
+  }
+
   // Set Google Maps redirection links
   const modalGmaps = document.getElementById('modal-gmaps-link');
   if (modalGmaps) {
@@ -2448,9 +2813,12 @@ function openIncidentModal(hazardId) {
   }
 
   const modalImg = document.getElementById('modal-image');
-  const targetImg = h.image_url || SCENARIO_IMAGES[h.hazard_type] || SCENARIO_IMAGES.pothole;
+  const targetImg = h.annotated_image_url || h.image_url || SCENARIO_IMAGES[h.hazard_type] || SCENARIO_IMAGES.pothole;
   if (modalImg) {
     modalImg.src = targetImg;
+    modalImg.onerror = () => {
+      modalImg.src = SCENARIO_IMAGES[h.hazard_type] || SCENARIO_IMAGES.pothole;
+    };
     modalImg.className = 'w-full h-full object-cover cursor-pointer hover:opacity-95 transition-opacity';
     modalImg.title = 'Click to expand high-resolution visual';
     modalImg.onclick = () => {
@@ -2567,7 +2935,7 @@ async function submitIngestModal() {
         vertical_jerk: accZ * 4.2,
         acoustic_db: acousticDb,
         citizen_text: citizenText,
-        road_class: roadClass,
+        road_class: roadClass || 'auto',
         road_name: `${stateVal} (${primaryCity}) Road Corridor`
       })
     });
@@ -2615,12 +2983,41 @@ function generateRoadImageSVG(type) {
       <path d="M 300 180 Q 400 160 480 200 Q 520 280 440 340 Q 340 350 310 280 Z" fill="rgba(15, 23, 42, 0.55)"/>
       <circle cx="360" cy="220" r="28" fill="rgba(15, 23, 42, 0.4)"/>
     `;
-  } else if (type === 'submerged') {
+  } else if (type === 'submerged' || type === 'standing_water' || type === 'waterlogging') {
     inner = `
       <rect width="800" height="450" fill="#1e293b"/>
       <ellipse cx="420" cy="270" rx="140" ry="80" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
       <ellipse cx="420" cy="270" rx="120" ry="65" fill="#0284c7" opacity="0.3"/>
       <ellipse cx="420" cy="275" rx="70" ry="40" fill="#030712" opacity="0.8"/>
+    `;
+  } else if (type === 'guardrail' || type === 'damaged_guardrail') {
+    inner = `
+      <rect width="800" height="450" fill="#334155"/>
+      <line x1="400" y1="0" x2="400" y2="450" stroke="#fde047" stroke-width="6" stroke-dasharray="30 20"/>
+      <polygon points="0,150 180,220 160,450 0,450" fill="#1e293b"/>
+      <path d="M 40,240 Q 90,290 60,360 L 140,380 Q 180,310 120,250 Z" fill="#94a3b8" stroke="#cbd5e1" stroke-width="4"/>
+      <line x1="40" y1="240" x2="140" y2="380" stroke="#ef4444" stroke-width="6" stroke-dasharray="10 10"/>
+      <circle cx="80" cy="300" r="10" fill="#ef4444"/>
+    `;
+  } else if (type === 'sign' || type === 'obscured_sign') {
+    inner = `
+      <rect width="800" height="450" fill="#334155"/>
+      <line x1="400" y1="0" x2="400" y2="450" stroke="#fde047" stroke-width="6" stroke-dasharray="30 20"/>
+      <line x1="680" y1="420" x2="680" y2="160" stroke="#94a3b8" stroke-width="12"/>
+      <circle cx="680" cy="160" r="50" fill="#dc2626" stroke="#ffffff" stroke-width="8"/>
+      <text x="680" y="172" font-size="32" font-weight="900" fill="#ffffff" text-anchor="middle" font-family="sans-serif">50</text>
+      <path d="M 620,110 Q 660,150 630,210 Q 710,180 730,130 Z" fill="#15803d" opacity="0.95"/>
+      <path d="M 640,160 Q 700,200 680,240 Q 740,210 750,170 Z" fill="#166534" opacity="0.9"/>
+    `;
+  } else if (type === 'debris' || type === 'fallen_tree') {
+    inner = `
+      <rect width="800" height="450" fill="#334155"/>
+      <line x1="400" y1="0" x2="400" y2="450" stroke="#fde047" stroke-width="6" stroke-dasharray="30 20"/>
+      <polygon points="360,250 410,240 430,280 370,290" fill="#475569" stroke="#1e293b" stroke-width="3"/>
+      <polygon points="420,270 470,255 460,300 405,295" fill="#64748b" stroke="#1e293b" stroke-width="3"/>
+      <polygon points="340,280 390,275 375,315 330,305" fill="#334155" stroke="#0f172a" stroke-width="2"/>
+      <circle cx="445" cy="245" r="8" fill="#f97316"/>
+      <circle cx="395" cy="310" r="6" fill="#facc15"/>
     `;
   } else {
     inner = `

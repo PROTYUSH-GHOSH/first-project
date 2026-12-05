@@ -168,7 +168,11 @@
                     </p>
                 </div>
             </a>
-            <div>
+            <div class="flex items-center gap-1.5">
+                <a href="/capture" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-[11px] font-bold text-white transition-colors shadow-xs" title="Open Live Mobile IMU + GPS Capture">
+                    <i data-lucide="activity" class="w-3.5 h-3.5 text-cyan-400"></i>
+                    <span>IMU Capture</span>
+                </a>
                 <a href="/" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-bold text-black transition-colors shadow-xs" title="Return to Role Selection Gateway">
                     <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
                     <span>Gateway</span>
@@ -262,6 +266,24 @@
                                     <label class="block text-[11px] font-bold text-slate-700 mb-1">City / Region</label>
                                     <input type="text" id="input-city" class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-black font-bold focus:outline-none focus:border-orange-500" placeholder="e.g. Jaipur, Bengaluru..." value="" />
                                 </div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-black mb-1">Road / Landmark (Optional)</label>
+                                <input type="text" id="input-road-name" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-black font-bold focus:outline-none focus:border-orange-500" placeholder="e.g. NH-44, Hospital Gate..." />
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-black mb-1">Corridor Type</label>
+                                <select id="input-road-class" class="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-sm text-black font-bold focus:outline-none focus:border-orange-500">
+                                    <option value="auto" selected>Auto-Classify from Location (GPS)</option>
+                                    <option value="hospital_corridor">Hospital Emergency Corridor</option>
+                                    <option value="interstate">National Highway / Expressway</option>
+                                    <option value="school_zone">School Zone</option>
+                                    <option value="arterial">Major Arterial / Ring Road</option>
+                                    <option value="collector">Collector Street</option>
+                                    <option value="residential">Residential Colony Road</option>
+                                </select>
                             </div>
                         </div>
                     </div>
@@ -433,6 +455,10 @@
                                 <div>
                                     <span class="block text-[10px] text-slate-500 uppercase tracking-wider">Timeline</span>
                                     <span id="res-timeline" class="text-sm font-black text-black">---</span>
+                                </div>
+                                <div class="col-span-2 pt-2 border-t border-slate-200">
+                                    <span class="block text-[10px] text-slate-500 uppercase tracking-wider">Classified Corridor</span>
+                                    <span id="res-corridor" class="text-xs font-black text-indigo-800">---</span>
                                 </div>
                             </div>
                             <div id="res-photo-container" class="hidden mt-4 pt-3 border-t border-slate-200">
@@ -1004,6 +1030,12 @@
         btnSubmit.addEventListener('click', async () => {
             reportData.name = inputName.value || 'Anonymous';
             reportData.phone = inputPhone.value;
+            const inputRoadNameEl = document.getElementById('input-road-name');
+            const inputRoadClassEl = document.getElementById('input-road-class');
+            if (inputRoadNameEl && inputRoadNameEl.value.trim()) {
+                reportData.road_name = inputRoadNameEl.value.trim();
+            }
+            const selectedRoadClass = inputRoadClassEl ? (inputRoadClassEl.value || 'auto') : 'auto';
             
             showStep(4);
             
@@ -1021,7 +1053,8 @@
                 reporter_name: reportData.name || "Anonymous Citizen",
                 reporter_phone: reportData.phone || "",
                 image_base64: reportData.photo_b64 || null,
-                road_name: reportData.road_name || ""
+                road_name: reportData.road_name || "",
+                road_class: selectedRoadClass
             };
 
             // Post to backend API
@@ -1053,13 +1086,13 @@
                         severity: (data.ai_severity || 'high').toLowerCase(),
                         state: reportData.state || 'Karnataka',
                         city: reportData.city || 'Bengaluru',
-                        road_name: reportData.road_name || `Citizen Reported Location (${reportData.city || 'Bengaluru'})`,
-                        road_class: 'Arterial',
+                        road_name: data.road_name || reportData.road_name || `Citizen Reported Location (${reportData.city || 'Bengaluru'})`,
+                        road_class: data.road_class || 'arterial',
                         latitude: reportData.lat || 12.9716,
                         longitude: reportData.lng || 77.5946,
                         address: `Citizen GPS: ${(reportData.lat || 12.9716).toFixed(4)}°N, ${(reportData.lng || 77.5946).toFixed(4)}°E (${reportData.city || 'Bengaluru'}, ${reportData.state || 'Karnataka'})`,
                         detected_at: new Date().toISOString().replace('T', ' ').substring(0, 19),
-                        image_url: reportData.photo_b64 || null,
+                        image_url: data.annotated_image_url || reportData.photo_b64 || null,
                         fusion: {
                             physical_depth_cm: data.ai_depth_cm || (reportData.severity ? reportData.severity * 2.5 : 7.0),
                             physical_area_sqm: 0.85,
@@ -1107,12 +1140,17 @@
                 document.getElementById('res-risk').textContent = data.ai_risk_score ? `${data.ai_risk_score.toFixed(1)}/100` : (data.ai_assessment?.risk_score ? `${data.ai_assessment.risk_score}/100` : 'N/A');
                 document.getElementById('res-cost').textContent = formatINR(data.estimated_repair_cost_inr || data.ai_assessment?.est_cost);
                 document.getElementById('res-timeline').textContent = data.estimated_repair_days ? `${data.estimated_repair_days} Days` : (data.ai_assessment?.est_timeline || 'Pending');
+                const resCorridorEl = document.getElementById('res-corridor');
+                if (resCorridorEl) {
+                    const rcLabel = (data.road_class || 'arterial').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                    resCorridorEl.textContent = data.road_name ? `${rcLabel} • ${data.road_name}` : rcLabel;
+                }
                 
                 // Populate photo if uploaded
                 const resPhotoContainer = document.getElementById('res-photo-container');
                 const resPhotoImg = document.getElementById('res-photo-img');
                 if (reportData.photo_b64 && resPhotoContainer && resPhotoImg) {
-                    resPhotoImg.src = reportData.photo_b64;
+                    resPhotoImg.src = data.annotated_image_url || reportData.photo_b64;
                     resPhotoContainer.classList.remove('hidden');
                 } else if (resPhotoContainer) {
                     resPhotoContainer.classList.add('hidden');

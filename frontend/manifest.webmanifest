@@ -1,0 +1,10 @@
+{
+  "name": "SadakSuraksha AI — Mobile IMU Probe",
+  "short_name": "Sadak IMU",
+  "description": "Offline-capable smartphone IMU + GPS road hazard telemetry collector",
+  "start_url": "/capture",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#0f172a"
+}

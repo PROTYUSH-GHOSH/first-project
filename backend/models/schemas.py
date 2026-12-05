@@ -61,6 +61,7 @@ class VisualDetection(BaseModel):
     segmentation_polygon: Optional[List[List[float]]] = None
     estimated_area_sqm: float = 0.0
     estimated_depth_cm: float = 0.0
+    annotated_image_b64: Optional[str] = None
 
 
 class TelemetrySample(BaseModel):
@@ -150,6 +151,7 @@ class HazardIncident(BaseModel):
     priority: PriorityMetrics
     status: str = "Active"
     image_url: Optional[str] = None
+    annotated_image_url: Optional[str] = None
     telemetry_trace: Optional[List[Dict[str, Any]]] = None
 
 
@@ -233,8 +235,16 @@ class MultimodalUploadRequest(BaseModel):
     vertical_jerk: float = 0.5
     acoustic_db: float = 42.0
     citizen_text: Optional[str] = None
-    road_class: RoadClassification = RoadClassification.ARTERIAL
+    road_class: Optional[RoadClassification] = None
     road_name: Optional[str] = None
+    hazard_type: Optional[HazardType] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_auto_road_class(cls, data: Any) -> Any:
+        if isinstance(data, dict) and str(data.get("road_class", "")).strip().lower() in ("", "auto"):
+            data["road_class"] = None
+        return data
 
 
 # ==========================================
@@ -262,11 +272,18 @@ class CitizenSubmissionRequest(BaseModel):
     reporter_phone: str = ""
     image_base64: Optional[str] = None
     road_name: Optional[str] = None
+    road_class: Optional[RoadClassification] = Field(
+        default=None,
+        description="Optional override; omit or pass 'auto' to classify from GPS/location.",
+    )
 
     @model_validator(mode="before")
     @classmethod
     def normalize_citizen_fields(cls, data: Any) -> Any:
         if isinstance(data, dict):
+            rc = data.get("road_class")
+            if isinstance(rc, str) and rc.strip().lower() in ("", "auto"):
+                data["road_class"] = None
             if "lat" in data and ("latitude" not in data or data["latitude"] is None):
                 data["latitude"] = float(data["lat"]) if data["lat"] is not None else 12.9716
             if "lng" in data and ("longitude" not in data or data["longitude"] is None):
@@ -293,7 +310,10 @@ class CitizenTicketResponse(BaseModel):
     ai_risk_score: Optional[float] = None
     estimated_repair_cost_inr: Optional[float] = None
     estimated_repair_days: Optional[int] = None
+    road_class: Optional[str] = None
+    road_name: Optional[str] = None
     image_url: Optional[str] = None
+    annotated_image_url: Optional[str] = None
     message: str = "Your report has been received and is being processed by SadakSuraksha AI."
 
 
@@ -341,6 +361,64 @@ class IngestionStreamStatus(BaseModel):
     total_frames_processed: int = 0
     hazards_detected: int = 0
     false_positives_filtered: int = 0
+
+
+class TelemetryTracePoint(BaseModel):
+    """Single IMU sample within a mobile telemetry ring buffer trace."""
+    time_sec: float = Field(..., description="Elapsed seconds within the 2.5s capture trace")
+    acc_x: float = 0.0
+    acc_y: float = 0.0
+    acc_z: float = Field(..., description="Baseline-normalized g-magnitude centered at 1.0g")
+    vertical_jerk: float = 0.0
+    raw_mag_g: Optional[float] = None
+    dyn_g: Optional[float] = None
+
+
+class MobileTelemetryIngestRequest(BaseModel):
+    """Real smartphone browser IMU + GPS hazard event from /capture."""
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
+    state: Optional[str] = None
+    city: Optional[str] = None
+    road_name: Optional[str] = None
+    road_class: Optional[RoadClassification] = None
+    speed_kmh: float = Field(default=30.0, ge=0.0)
+    gps_accuracy_m: Optional[float] = None
+    peak_acc_g: Optional[float] = None
+    peak_dyn_g: Optional[float] = None
+    peak_jerk_g_s: Optional[float] = None
+    ema_baseline_g: Optional[float] = 1.0
+    iri_roughness_m_km: Optional[float] = None
+    telemetry_trace: List[TelemetryTracePoint] = Field(default_factory=list)
+    hazard_type: Optional[HazardType] = None
+    device_id: Optional[str] = None
+    ride_id: Optional[str] = None
+    notes: Optional[str] = None
+    detected_at: Optional[str] = None
+    bypass_speed_gate: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_auto_road_class(cls, data: Any) -> Any:
+        if isinstance(data, dict) and str(data.get("road_class", "")).strip().lower() in ("", "auto"):
+            data["road_class"] = None
+        return data
+
+
+class MobileTelemetryIngestResponse(BaseModel):
+    """Response returned after fusing and persisting a mobile IMU capture."""
+    status: str = "hazard_detected"
+    hazard_id: str
+    severity: str
+    hazard_type: str
+    risk_score: float
+    iri_roughness_m_km: float
+    inertial_score: float
+    fused_confidence: float
+    physical_depth_cm: float
+    estimated_repair_cost_inr: float
+    is_false_positive: bool = False
+    incident: HazardIncident
 
 
 # ==========================================

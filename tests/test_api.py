@@ -481,3 +481,425 @@ def test_vercel_without_cloud_rolls_back_unpersisted_work_order_delete(client, m
 
     work_orders_after = client.get("/api/work-orders").json()
     assert any(wo["id"] == work_order_id for wo in work_orders_after)
+
+
+def test_capture_page_route_served(client):
+    res_capture = client.get("/capture")
+    assert res_capture.status_code == 200
+    assert "text/html" in res_capture.headers.get("content-type", "")
+    html = res_capture.text
+    assert "DeviceMotionEvent" in html
+    assert "watchPosition" in html
+    assert "/api/ingest/mobile-telemetry" in html
+
+
+def test_mobile_telemetry_ingest_fuses_persists_and_shows_on_dashboard(client):
+    client.post("/api/hazards/reset")
+
+    trace = []
+    for i in range(25):
+        t = round(i * 0.1, 2)
+        acc_z = 2.65 if i == 18 else (1.45 if i == 19 else 1.01)
+        jerk = 15.2 if i == 18 else (6.5 if i == 19 else 0.3)
+        trace.append({
+            "time_sec": t,
+            "acc_x": 0.12 if i == 18 else 0.02,
+            "acc_y": 0.08 if i == 18 else 0.01,
+            "acc_z": acc_z,
+            "vertical_jerk": jerk,
+        })
+
+    payload = {
+        "latitude": 19.0760,
+        "longitude": 72.8777,
+        "road_name": "Western Express Highway Probe",
+        "road_class": "arterial",
+        "speed_kmh": 42.5,
+        "gps_accuracy_m": 6.0,
+        "peak_acc_g": 2.65,
+        "peak_dyn_g": 1.65,
+        "peak_jerk_g_s": 15.2,
+        "telemetry_trace": trace,
+        "ride_id": "RIDE-TEST-001",
+    }
+
+    res = client.post("/api/ingest/mobile-telemetry", json=payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "hazard_detected"
+    assert data["hazard_id"].startswith("HAZ-")
+    assert data["severity"] in ("critical", "high")
+    assert data["is_false_positive"] is False
+    assert data["fused_confidence"] >= 0.75
+    assert data["risk_score"] > 50.0
+
+    incident = data["incident"]
+    assert incident["state"] == "Maharashtra"
+    assert incident["city"] == "Mumbai"
+    assert incident["telemetry"]["acc_z_g"] >= 2.65
+    assert incident["telemetry"]["vertical_jerk_g_s"] >= 15.0
+    assert len(incident["telemetry_trace"]) == len(trace)
+
+    # Confirm persisted incident appears on /dashboard API (/api/hazards) & generates work order
+    hazards_res = client.get("/api/hazards?state=Maharashtra")
+    assert hazards_res.status_code == 200
+    hazards = hazards_res.json()
+    matched = [h for h in hazards if h["id"] == data["hazard_id"]]
+    assert len(matched) == 1
+    assert len(matched[0]["telemetry_trace"]) == len(trace)
+
+    wos_res = client.get("/api/work-orders?state=Maharashtra")
+    assert wos_res.status_code == 200
+    assert any(data["hazard_id"] in wo.get("target_hazard_ids", []) for wo in wos_res.json())
+
+    streams_res = client.get("/api/ingest/streams")
+    assert streams_res.status_code == 200
+    probe_streams = [s for s in streams_res.json() if s["source_id"] == "MOBILE-IMU-PROBE-01"]
+    assert len(probe_streams) == 1
+    assert probe_streams[0]["hazards_detected"] >= 1
+
+
+def test_mobile_telemetry_low_amplitude_noise_filtered(client):
+    client.post("/api/hazards/reset")
+    trace = [
+        {"time_sec": round(i * 0.1, 2), "acc_x": 0.01, "acc_y": 0.01, "acc_z": 1.03, "vertical_jerk": 0.4}
+        for i in range(15)
+    ]
+    payload = {
+        "latitude": 12.9716,
+        "longitude": 77.5946,
+        "speed_kmh": 30.0,
+        "peak_acc_g": 1.03,
+        "peak_dyn_g": 0.03,
+        "peak_jerk_g_s": 0.4,
+        "telemetry_trace": trace,
+    }
+    res = client.post("/api/ingest/mobile-telemetry", json=payload)
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "filtered_noise"
+    assert data["is_false_positive"] is True
+    client.post("/api/hazards/reset")
+
+
+def _tiny_test_image_b64() -> str:
+    import base64
+    from io import BytesIO
+    from PIL import Image
+
+    img = Image.new("RGB", (64, 64), color=(60, 65, 70))
+    buf = BytesIO()
+    img.save(buf, format="JPEG")
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("utf-8")
+
+
+def test_cross_modal_merge_imu_first_then_citizen_photo(client):
+    client.post("/api/hazards/reset")
+    trace = [
+        {
+            "time_sec": round(i * 0.1, 2),
+            "acc_x": 0.10,
+            "acc_y": 0.06,
+            "acc_z": 2.45 if i == 12 else 1.01,
+            "vertical_jerk": 13.8 if i == 12 else 0.3,
+        }
+        for i in range(20)
+    ]
+    imu_res = client.post("/api/ingest/mobile-telemetry", json={
+        "latitude": 12.9716,
+        "longitude": 77.5946,
+        "road_name": "MG Road Bengaluru",
+        "speed_kmh": 38.0,
+        "peak_acc_g": 2.45,
+        "peak_dyn_g": 1.45,
+        "peak_jerk_g_s": 13.8,
+        "telemetry_trace": trace,
+    })
+    assert imu_res.status_code == 200
+    imu_hid = imu_res.json()["hazard_id"]
+
+    photo_b64 = _tiny_test_image_b64()
+    cit_res = client.post("/api/ingest/citizen-report", json={
+        "latitude": 12.97175,
+        "longitude": 77.5947,
+        "state": "Karnataka",
+        "city": "Bengaluru",
+        "category": "pothole",
+        "severity_self_report": 4,
+        "description": "Passerby photo of the same pothole.",
+        "reporter_name": "Passerby Amit",
+        "image_base64": photo_b64,
+    })
+    assert cit_res.status_code == 200
+    cit_data = cit_res.json()
+    assert cit_data["hazard_id"] == imu_hid
+    assert "Corroborated" in cit_data["message"] or "corroborated" in cit_data["message"].lower()
+
+    hazards = client.get("/api/hazards").json()
+    assert len(hazards) == 1
+    merged = hazards[0]
+    assert merged["id"] == imu_hid
+    assert "Corroborated" in merged["title"]
+    assert merged["image_url"] == photo_b64
+    assert merged["citizen_report"] is not None
+    assert len(merged["telemetry_trace"]) == len(trace)
+    assert merged["telemetry"]["acc_z_g"] >= 2.45
+    client.post("/api/hazards/reset")
+
+
+def test_cross_modal_merge_citizen_photo_first_then_imu(client):
+    client.post("/api/hazards/reset")
+    photo_b64 = _tiny_test_image_b64()
+    cit_res = client.post("/api/ingest/citizen-report", json={
+        "latitude": 19.0760,
+        "longitude": 72.8777,
+        "state": "Maharashtra",
+        "city": "Mumbai",
+        "category": "pothole",
+        "severity_self_report": 3,
+        "description": "Pothole spotted near junction.",
+        "reporter_name": "Passerby Sneha",
+        "image_base64": photo_b64,
+        "road_name": "LBS Marg",
+    })
+    assert cit_res.status_code == 200
+    cit_hid = cit_res.json()["hazard_id"]
+
+    trace = [
+        {
+            "time_sec": round(i * 0.1, 2),
+            "acc_x": 0.14,
+            "acc_y": 0.09,
+            "acc_z": 2.72 if i == 10 else 1.02,
+            "vertical_jerk": 16.4 if i == 10 else 0.4,
+        }
+        for i in range(18)
+    ]
+    imu_res = client.post("/api/ingest/mobile-telemetry", json={
+        "latitude": 19.0761,
+        "longitude": 72.8778,
+        "speed_kmh": 44.0,
+        "peak_acc_g": 2.72,
+        "peak_dyn_g": 1.72,
+        "peak_jerk_g_s": 16.4,
+        "telemetry_trace": trace,
+    })
+    assert imu_res.status_code == 200
+    imu_data = imu_res.json()
+    assert imu_data["status"] == "merged_corroborated"
+    assert imu_data["hazard_id"] == cit_hid
+
+    hazards = client.get("/api/hazards").json()
+    assert len(hazards) == 1
+    merged = hazards[0]
+    assert merged["id"] == cit_hid
+    assert "Corroborated" in merged["title"]
+    assert merged["image_url"] == photo_b64
+    assert merged["telemetry"]["acc_z_g"] >= 2.72
+    assert len(merged["telemetry_trace"]) == len(trace)
+    client.post("/api/hazards/reset")
+
+
+def test_mobile_telemetry_waveform_classifies_rutting_and_alligator_crack(client):
+    client.post("/api/hazards/reset")
+
+    # 1. Sustained multi-peak rough oscillation -> rutting
+    rut_trace = [
+        {
+            "time_sec": round(i * 0.1, 2),
+            "acc_x": 0.05,
+            "acc_y": 0.05,
+            "acc_z": 1.65 if i % 3 == 0 else (0.65 if i % 3 == 1 else 1.25),
+            "vertical_jerk": 7.5 if i % 3 == 0 else 3.0,
+        }
+        for i in range(25)
+    ]
+    rut_res = client.post("/api/ingest/mobile-telemetry", json={
+        "latitude": 12.9716,
+        "longitude": 77.5946,
+        "speed_kmh": 35.0,
+        "peak_acc_g": 1.65,
+        "peak_dyn_g": 0.65,
+        "peak_jerk_g_s": 7.5,
+        "iri_roughness_m_km": 4.8,
+        "telemetry_trace": rut_trace,
+    })
+    assert rut_res.status_code == 200
+    assert rut_res.json()["hazard_type"] == "rutting"
+
+    # 2. Double-pulse crack chatter -> alligator_crack
+    client.post("/api/hazards/reset")
+    crack_trace = []
+    for i in range(25):
+        acc_z = 1.55 if i in (8, 12) else 1.01
+        jerk = 9.2 if i in (8, 12) else 0.4
+        crack_trace.append({
+            "time_sec": round(i * 0.1, 2),
+            "acc_x": 0.04,
+            "acc_y": 0.04,
+            "acc_z": acc_z,
+            "vertical_jerk": jerk,
+        })
+    crack_res = client.post("/api/ingest/mobile-telemetry", json={
+        "latitude": 12.9716,
+        "longitude": 77.5946,
+        "speed_kmh": 35.0,
+        "peak_acc_g": 1.55,
+        "peak_dyn_g": 0.55,
+        "peak_jerk_g_s": 9.2,
+        "telemetry_trace": crack_trace,
+    })
+    assert crack_res.status_code == 200
+    assert crack_res.json()["hazard_type"] == "alligator_crack"
+    client.post("/api/hazards/reset")
+
+
+def test_location_classifier_corridor_and_proximity():
+    from backend.core.location_classifier import LocationClassifier
+    from backend.data.demo_data import get_demo_road_segments
+    from backend.models.schemas import RoadClassification
+
+    segments = get_demo_road_segments()
+    classifier = LocationClassifier(segments)
+
+    hosp = classifier.classify(
+        latitude=12.9716,
+        longitude=77.5946,
+        road_name="Victoria Hospital Approach Road",
+    )
+    assert hosp.road_class == RoadClassification.HOSPITAL_CORRIDOR
+    assert hosp.is_emergency_route is True
+
+    school = classifier.classify(
+        latitude=12.9716,
+        longitude=77.5946,
+        text="Waterlogging near St. Joseph School Gate",
+    )
+    assert school.road_class == RoadClassification.SCHOOL_ZONE
+
+    nh = classifier.classify(
+        latitude=12.9716,
+        longitude=77.5946,
+        road_name="NH-48 Elevated Expressway",
+    )
+    assert nh.road_class == RoadClassification.INTERSTATE
+
+    # Proximity match to a known demo road segment
+    seg = segments[0]
+    prox = classifier.classify(
+        latitude=seg.start_lat,
+        longitude=seg.start_lng,
+    )
+    assert prox.road_class == seg.road_class
+    assert prox.matched_road_name == seg.name
+
+    # Explicit non-auto override beats keywords
+    override = classifier.classify(
+        latitude=12.9716,
+        longitude=77.5946,
+        road_name="Apollo Hospital Main Road",
+        explicit_road_class=RoadClassification.RESIDENTIAL,
+    )
+    assert override.road_class == RoadClassification.RESIDENTIAL
+
+    # Pure GPS classification (no description or road_name) via OSM interpreter
+    gps_only_classifier = LocationClassifier(roads_db=[], enable_live_lookup=True)
+    gps_only_classifier._fetch_osm_context = lambda lat, lng: gps_only_classifier._interpret_osm_elements([
+        {"tags": {"highway": "residential", "name": "12th Cross Indiranagar"}},
+        {"tags": {"amenity": "school", "name": "National Public School"}},
+    ])
+    gps_res = gps_only_classifier.classify(latitude=12.9784, longitude=77.6408)
+    assert gps_res.road_class == RoadClassification.SCHOOL_ZONE
+    assert gps_res.matched_road_name == "12th Cross Indiranagar"
+
+    # Open-Meteo live weather parsing & freeze-thaw detection
+    weather_classifier = LocationClassifier(roads_db=[], enable_live_lookup=True)
+    weather_classifier._fetch_osm_context = lambda lat, lng: None
+    weather_classifier._fetch_open_meteo_weather = lambda lat, lng: weather_classifier._interpret_open_meteo({
+        "current": {"temperature_2m": 2.5, "precipitation": 14.2},
+        "daily": {
+            "temperature_2m_min": [-2.0],
+            "temperature_2m_max": [6.5],
+            "precipitation_sum": [18.5],
+        },
+    })
+    w_res = weather_classifier.classify(latitude=34.0837, longitude=74.7973)
+    assert w_res.weather_source == "open-meteo"
+    assert w_res.temperature_c == 2.5
+    assert w_res.precipitation_mm == 18.5
+    assert w_res.freeze_thaw_cycles_24h == 1
+
+
+def test_multimodal_endpoints_auto_classify_road_from_location(client):
+    client.post("/api/hazards/reset")
+
+    # 1. /api/hazards/inspect with road_class="auto" + hospital keyword
+    inspect_res = client.post("/api/hazards/inspect", json={
+        "latitude": 12.9716,
+        "longitude": 77.5946,
+        "state": "Karnataka",
+        "city": "Bengaluru",
+        "acc_z_g": 2.4,
+        "vertical_jerk": 10.5,
+        "acoustic_db": 84.0,
+        "citizen_text": "Deep crater outside Apollo Hospital emergency gate",
+        "road_class": "auto",
+    })
+    assert inspect_res.status_code == 200
+    inspect_data = inspect_res.json()
+    assert inspect_data["road_class"] == "hospital_corridor"
+    assert inspect_data["env_context"]["is_emergency_route"] is True
+
+    # 2. /api/ingest/citizen-report infers school_zone from location/description
+    citizen_res = client.post("/api/ingest/citizen-report", json={
+        "latitude": 28.6139,
+        "longitude": 77.2090,
+        "state": "Delhi NCR",
+        "city": "New Delhi",
+        "category": "crack",
+        "severity_self_report": 4,
+        "description": "Broken pavement outside Kendriya Vidyalaya school campus",
+        "reporter_name": "Parent Reporter",
+    })
+    assert citizen_res.status_code == 200
+    citizen_data = citizen_res.json()
+    assert citizen_data["road_class"] == "school_zone"
+    ticket_id = citizen_data["ticket_id"]
+    hazards_list = client.get("/api/hazards").json()
+    matched = [
+        h for h in hazards_list
+        if (h.get("citizen_report") or {}).get("report_id") == ticket_id
+    ]
+    assert len(matched) == 1
+    assert matched[0]["road_class"] == "school_zone"
+
+    # 3. /api/ingest/mobile-telemetry with road_class="auto" + highway road_name
+    imu_res = client.post("/api/ingest/mobile-telemetry", json={
+        "latitude": 19.0760,
+        "longitude": 72.8777,
+        "road_name": "NH-44 Flyover Ramp",
+        "road_class": "auto",
+        "speed_kmh": 42.0,
+        "peak_acc_g": 2.3,
+        "peak_dyn_g": 1.3,
+        "peak_jerk_g_s": 14.5,
+    })
+    assert imu_res.status_code == 200
+    assert imu_res.json()["incident"]["road_class"] == "interstate"
+
+    # 4. Explicit road_class override is preserved
+    override_res = client.post("/api/hazards/inspect", json={
+        "latitude": 12.9716,
+        "longitude": 77.5946,
+        "state": "Karnataka",
+        "city": "Bengaluru",
+        "acc_z_g": 2.1,
+        "vertical_jerk": 8.0,
+        "acoustic_db": 78.0,
+        "citizen_text": "Crack near Hospital gate",
+        "road_class": "residential",
+    })
+    assert override_res.status_code == 200
+    assert override_res.json()["road_class"] == "residential"
+
+    client.post("/api/hazards/reset")
