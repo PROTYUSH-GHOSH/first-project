@@ -2,14 +2,7 @@
   "functions": {
     "api/index.py": {
       "includeFiles": "frontend/**,backend/**,config.yaml,database/**",
-      "maxDuration": 30,
-      "memory": 1024
+      "maxDuration": 30
     }
-  },
-  "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/api/index.py"
-    }
-  ]
-}
+  }
+}
