@@ -195,6 +195,25 @@ class IngestionService:
             ),
         )
 
+    def find_nearby_imu_hazard(
+        self,
+        hazards_db: List[HazardIncident],
+        latitude: float,
+        longitude: float,
+        max_distance_km: float = 0.03,
+    ) -> Optional[HazardIncident]:
+        """Find nearest active, non-false-positive Mobile IMU hazard within 30m for pass/vehicle deduplication."""
+        return self._find_nearby_hazard(
+            hazards_db,
+            latitude,
+            longitude,
+            max_distance_km=max_distance_km,
+            predicate=lambda h: (
+                (h.road_id or "").startswith("ROAD-IMU-")
+                and not (h.fusion and h.fusion.is_false_positive)
+            ),
+        )
+
     def process_citizen_report(
         self,
         req: CitizenSubmissionRequest,

@@ -1,6 +1,7 @@
 """Multi-source ingestion routes: Citizen Portal, Mobile IMU Telemetry, CCTV, and Google Maps."""
 
 import logging
+import re
 import uuid
 from datetime import datetime
 from typing import Any, Dict, List
@@ -297,6 +298,75 @@ async def ingest_mobile_telemetry(req: MobileTelemetryIngestRequest):
 
     ht = req.hazard_type or _classify_imu_waveform(trace_dicts, dyn_peak, peak_jerk, iri)
     sev = SeverityLevel.LOW if fusion.is_false_positive else imu_sev
+
+    # IMU-to-IMU deduplication: if an active IMU hazard already exists within 30m, corroborate & boost confidence
+    if not fusion.is_false_positive:
+        nearby_imu = app_state.ingestion_service.find_nearby_imu_hazard(
+            app_state.hazards_db,
+            req.latitude,
+            req.longitude,
+            max_distance_km=0.03,
+        )
+        if nearby_imu is not None:
+            pass_match = re.search(r"(\d+)x Confirmed", nearby_imu.title or "")
+            passes = (int(pass_match.group(1)) if pass_match else 1) + 1
+            sev_rank = {
+                SeverityLevel.LOW: 1,
+                SeverityLevel.MEDIUM: 2,
+                SeverityLevel.HIGH: 3,
+                SeverityLevel.CRITICAL: 4,
+            }
+            merged_sev = max(nearby_imu.severity, sev, key=lambda s: sev_rank[s])
+            prev_z = nearby_imu.telemetry.acc_z_g if nearby_imu.telemetry else 1.0
+            if acc_z_g >= prev_z:
+                nearby_imu.telemetry = telemetry
+                nearby_imu.telemetry_trace = trace_dicts
+            peak_z = max(prev_z, acc_z_g)
+
+            nearby_imu.fusion.inertial_score = round(max(nearby_imu.fusion.inertial_score, fusion.inertial_score), 2)
+            nearby_imu.fusion.fused_confidence = round(
+                min(1.0, max(nearby_imu.fusion.fused_confidence, fusion.fused_confidence) + 0.08),
+                3,
+            )
+            nearby_imu.fusion.physical_depth_cm = round(max(nearby_imu.fusion.physical_depth_cm, fusion.physical_depth_cm), 1)
+            nearby_imu.fusion.physical_area_sqm = round(max(nearby_imu.fusion.physical_area_sqm, fusion.physical_area_sqm), 2)
+            nearby_imu.severity = merged_sev
+            nearby_imu.priority = app_state.prioritization_engine.calculate_priority_metrics(
+                hazard_type=nearby_imu.hazard_type,
+                severity=merged_sev,
+                fusion=nearby_imu.fusion,
+                road_class=nearby_imu.road_class,
+                env_context=nearby_imu.env_context or env,
+            )
+            nearby_imu.title = (
+                f"Mobile IMU {nearby_imu.hazard_type.value.replace('_', ' ').title()} "
+                f"({merged_sev.value.title()} • {peak_z:.2f}g • {passes}x Confirmed)"
+            )
+
+            persisted = app_state.save_persisted_citizen_hazards(app_state.hazards_db)
+            if app_state.durable_storage_required() and not persisted:
+                logger.error("Mobile telemetry IMU deduplication rejected because durable storage is unavailable in Vercel.")
+                raise HTTPException(
+                    status_code=503,
+                    detail=app_state.durable_storage_failure_detail("Mobile telemetry hazard"),
+                )
+
+            app_state.refresh_work_orders()
+            app_state.ingestion_service.record_mobile_telemetry_event(False, now_str)
+            return MobileTelemetryIngestResponse(
+                status="merged_corroborated",
+                hazard_id=nearby_imu.id,
+                severity=nearby_imu.severity.value,
+                hazard_type=nearby_imu.hazard_type.value,
+                risk_score=nearby_imu.priority.raw_risk_score,
+                iri_roughness_m_km=iri,
+                inertial_score=nearby_imu.fusion.inertial_score,
+                fused_confidence=nearby_imu.fusion.fused_confidence,
+                physical_depth_cm=nearby_imu.fusion.physical_depth_cm,
+                estimated_repair_cost_inr=nearby_imu.priority.estimated_repair_cost_usd,
+                is_false_positive=False,
+                incident=nearby_imu,
+            )
 
     priority = app_state.prioritization_engine.calculate_priority_metrics(
         hazard_type=ht,

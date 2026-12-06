@@ -903,3 +903,43 @@ def test_multimodal_endpoints_auto_classify_road_from_location(client):
     assert override_res.json()["road_class"] == "residential"
 
     client.post("/api/hazards/reset")
+
+
+def test_imu_to_imu_deduplication_within_30m(client):
+    client.post("/api/hazards/reset")
+
+    first = client.post("/api/ingest/mobile-telemetry", json={
+        "latitude": 12.97160,
+        "longitude": 77.59460,
+        "speed_kmh": 36.0,
+        "peak_acc_g": 1.85,
+        "peak_dyn_g": 0.85,
+        "peak_jerk_g_s": 11.2,
+        "ride_id": "RIDE-CAR-1",
+    })
+    assert first.status_code == 200
+    first_data = first.json()
+    assert first_data["status"] == "hazard_detected"
+    first_id = first_data["hazard_id"]
+    first_conf = first_data["fused_confidence"]
+
+    # Second vehicle ~11m away hits the same defect -> merges & boosts confidence instead of duplicating
+    second = client.post("/api/ingest/mobile-telemetry", json={
+        "latitude": 12.97168,
+        "longitude": 77.59462,
+        "speed_kmh": 40.0,
+        "peak_acc_g": 2.45,
+        "peak_dyn_g": 1.45,
+        "peak_jerk_g_s": 17.5,
+        "ride_id": "RIDE-CAR-2",
+    })
+    assert second.status_code == 200
+    second_data = second.json()
+    assert second_data["status"] == "merged_corroborated"
+    assert second_data["hazard_id"] == first_id
+    assert second_data["fused_confidence"] >= first_conf
+    assert "2x Confirmed" in second_data["incident"]["title"]
+
+    hazards = client.get("/api/hazards").json()
+    assert len(hazards) == 1
+    client.post("/api/hazards/reset")
